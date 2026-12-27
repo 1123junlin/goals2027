@@ -50,7 +50,7 @@ dialog::backdrop{background:#17324a80}
 .top .ico{width:66px;height:66px;border-radius:16px;background:var(--tint);display:grid;place-items:center;flex:none}
 .top .ico svg{width:46px}
 .top div:nth-child(2){flex:1;min-width:0}
-.x{border:0;background:#EDF4F6;width:44px;height:44px;border-radius:50%;font-size:24px;line-height:1;flex:none;align-self:flex-start}
+.x{border:0;background:#EDF4F6;width:44px;height:44px;border-radius:50%;font-size:24px;line-height:1;flex:none;align-self:flex-start;margin-left:auto}
 .sub{color:var(--sub);font-size:16px}
 .dots{display:flex;flex-wrap:wrap;gap:6px;margin:14px 0 4px}
 .dots i{height:12px;flex:1;min-width:14px;border-radius:6px;background:#E3ECEF}

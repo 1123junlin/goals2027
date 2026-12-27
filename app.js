@@ -16,12 +16,12 @@ async function api(body){
   if(!r.ok){if(r.error==='LOGIN'){logout();throw new Error('登入已過期，請重新登入')}throw new Error(r.error)}
   return r;
 }
-function apply(s){S={owner:s.owner,records:s.records,rewards:s.rewards,bodyGoal:s.bodyGoal};ready=true;store.set('cache',JSON.stringify(S));render()}
+function apply(s){S={owner:s.owner,records:s.records,rewards:s.rewards,bodyGoal:s.bodyGoal,moneyDone:s.moneyDone};ready=true;store.set('cache',JSON.stringify(S));render()}
 async function load(){
   try{const s=await api(token?{action:'state'}:null);if(token&&!s.owner){token=null;store.set('token',null)}apply(s)}
   catch(e){notice(ready?'目前連不上雲端，先顯示上次的資料。':'讀取失敗：'+e.message)}
 }
-function logout(){token=null;store.set('token',null);store.set('cache',null);S={...S,owner:false,bodyGoal:undefined,records:S.records.map(r=>r.private?{id:r.id,goal:r.goal,date:r.date,done:r.done,private:true}:{...r,note:undefined,value:undefined})};render()}
+function logout(){token=null;store.set('token',null);store.set('cache',null);S={...S,owner:false,bodyGoal:undefined,records:S.records.map(r=>r.private?{id:r.id,goal:r.goal,date:r.date,done:r.done,skill:r.skill,private:true}:{...r,note:undefined,value:undefined})};render()}
 function notice(t){const n=$('#notice');n.hidden=!t;n.textContent=t||''}
 let tt;function toast(t){const e=$('#toast');e.textContent=t;e.hidden=false;clearTimeout(tt);tt=setTimeout(()=>e.hidden=true,3000)}
 
@@ -29,14 +29,15 @@ let tt;function toast(t){const e=$('#toast');e.textContent=t;e.hidden=false;clea
 const smallUsed=()=>S.rewards.filter(r=>r.type==='small').length;
 const vouchers=()=>Math.max(0,Math.floor(C.pts/RULE.voucher)-smallUsed());
 const goalText=g=>g.body&&S.bodyGoal?S.bodyGoal:g.full;
-/* 運動格把本月次數也算進上色比例，看得到每次的累積 */
+/* 健身格把還沒滿 3 次的週也算進上色比例；收入格依金額上色 */
 function ratio(g){
+  if(g.money)return Math.min(1,money(C.by[g.id])/g.money);
   if(!g.per)return C.count[g.id]/g.n;
-  const m={};C.by[g.id].forEach(r=>m[r.date.slice(0,7)]=(m[r.date.slice(0,7)]||0)+1);
-  return Object.values(m).reduce((a,x)=>a+Math.min(x,g.per)/g.per,0)/g.n;
+  return Math.min(1,Object.values(weeks(C.by[g.id])).reduce((a,x)=>a+Math.min(x.size,g.per)/g.per,0)/g.n);
 }
+const cap=g=>g.n>1?`${C.count[g.id]}/${g.n}`:C.count[g.id]?'完成':g.money&&S.owner&&money(C.by[g.id])?Math.floor(ratio(g)*100)+'%':'未完成';
 function render(){
-  C=calc(S.records);
+  C=calc(S.records,S.moneyDone);
   $('#who').textContent=S.owner?'登出':'登入';
   notice(ready?(S.owner&&today()<'2027-01-01'?'2027 年 1 月 1 日正式開始。現在可以先試打卡，試完刪除就好。':''):'讀取中…');
   $('#pts').textContent=C.pts.toLocaleString();
@@ -49,7 +50,7 @@ function render(){
   G.forEach(([g,i])=>{
     const el=$('#board').children[i],c=C.count[g.id],p=C.done[i]?1:ratio(g);
     el.querySelector('.col').style.clipPath=`inset(${(1-p)*100}% 0 0 0)`;
-    el.querySelector('.cap').innerHTML=esc(g.name)+`<small>${g.n>1?`${c}/${g.n}`:C.done[i]?'完成':'未完成'}</small>`;
+    el.querySelector('.cap').innerHTML=esc(g.name)+`<small>${cap(g)}</small>`;
     el.classList.toggle('lined',lined.has(i));
     const st=el.querySelector('.stamp');
     if(C.done[i]&&!st)el.insertAdjacentHTML('beforeend','<span class="stamp" aria-hidden="true">達</span>');
@@ -67,7 +68,7 @@ function recHTML(r,inSheet){
   const g=byId(r.goal);if(!g)return'';
   const hid=r.private&&!S.owner;
   return `<div class="rec">${photoTag(r,g)}<div class="tx"><b>${esc(hid?'不公開的紀錄':r.title||g.name)}</b>
-  <p class="sub">${fmt(r.date)}${inSheet?'':'，'+esc(g.name)}${r.value?`，${esc(r.value)} 公斤`:''}${g.body&&r.done?'，達標':''}${r.private&&S.owner?'，只有我看得到':''}</p>
+  <p class="sub">${fmt(r.date)}${inSheet?'':'，'+esc(g.name)}${r.value?(g.money?`，${(+r.value).toLocaleString()} 元`:`，${esc(r.value)} 公斤`):''}${g.body&&r.done?'，達標':''}${r.private&&S.owner?'，只有我看得到':''}</p>
   ${r.note?`<p class="note">${esc(r.note)}</p>`:''}${S.owner?`<button type="button" class="link" data-edit="${esc(r.id)}">修改</button><button type="button" class="link" data-del="${esc(r.id)}">刪除</button>`:''}</div></div>`;
 }
 const sorted=a=>[...a].sort((x,y)=>y.date.localeCompare(x.date)||y.id.localeCompare(x.id));
@@ -123,20 +124,22 @@ function ask(q,yes,red){return new Promise(ok=>{
 function detail(id){
   const g=byId(id),c=C.count[id],i=GOALS.indexOf(g),rs=sorted(C.by[id]);let extra='';
   dirty=false;
-  if(g.per){const k=defDate().slice(0,7),n=rs.filter(r=>r.date.startsWith(k)).length;extra=`<p class="sub">${+k.slice(5)} 月已運動 ${n} 次，滿 ${g.per} 次就完成這個月。</p>`}
-  if(g.monthly)extra='<p class="sub">同一個月寫多篇，算 1 篇。</p>';
+  if(g.per){const w=weekOf(defDate()),n=(weeks(rs)[w]||new Set()).size;extra=g.per===1?`<p class="sub">${n?'本週已經打卡了。':'整週都沒喝，週末來打一次卡。'}兌換小獎的那一杯不算破戒。</p>`:`<p class="sub">本週已去 ${n} 次，滿 ${g.per} 次就完成這一週。同一天只算一次。</p>`}
+  if(g.money&&S.owner)extra=`<div class="bar big-bar"><i style="width:${ratio(g)*100}%"></i></div><p class="sub">已累積 ${money(rs).toLocaleString()} / ${g.money.toLocaleString()} 元，金額只有你看得到。</p>`;
+  if(g.skills){const got=new Set(rs.map(r=>r.skill));extra=`<ul class="skills">${g.skills.map(x=>`<li class="${got.has(x.k)?'on':''}"><b>${x.k}</b>${x.t}</li>`).join('')}</ul><p class="sub">攔網不列入要求。標準參考 Ace 排球館。</p>`}
   if(g.body&&S.owner)extra='<p class="sub">平常可以記錄體重變化，勾選「達標」後才算完成。</p>';
   const pts=g.n===1?`完成得 ${RULE.single} 分`:`每${g.unit} ${RULE.each} 分，全部達成再加 ${RULE.finish} 分`;
-  openSheet(head(g,goalText(g),C.done[i]?'已經完成':pts)+(g.n>1?`<div class="dots">${Array.from({length:g.n},(_,k)=>`<i class="${k<c?'on':''}"></i>`).join('')}</div><p class="sub">${c} / ${g.n} ${g.unit}</p>`:'')+extra+
-   (S.owner?`<button type="button" class="btn" data-new="${id}">${g.body?'記錄一次':C.done[i]?'再記一筆':'打卡'}</button>`:'')+
+  openSheet(head(g,goalText(g),C.done[i]?'已經完成':pts)+(g.n>12?`<div class="bar big-bar"><i style="width:${ratio(g)*100}%"></i></div><p class="sub">${c} / ${g.n} ${g.unit}</p>`:g.n>1?`<div class="dots">${Array.from({length:g.n},(_,k)=>`<i class="${k<c?'on':''}"></i>`).join('')}</div><p class="sub">${c} / ${g.n} ${g.unit}</p>`:'')+extra+
+   (S.owner?`<button type="button" class="btn" data-new="${id}">${g.body||g.money?'記錄一次':C.done[i]?'再記一筆':'打卡'}</button>`:'')+
    `<div style="margin-top:18px">${rs.map(r=>recHTML(r,true)).join('')||'<p class="empty">這一格還沒有紀錄。</p>'}</div>`,g.bg);
   photos(sheet);
 }
 function form(goal,rec){
-  const g=byId(goal),r=rec||{id:uid(),date:defDate(),private:!!g.body};let data=null;dirty=false;
-  openSheet(head(g,rec?'修改紀錄':g.body?'記錄體態':'打卡',goalText(g))+`<form novalidate>
+  const g=byId(goal),r=rec||{id:uid(),date:defDate(),private:!!(g.body||g.priv)};let data=null;dirty=false;
+  openSheet(head(g,rec?'修改紀錄':g.body?'記錄體態':g.money?'記錄收入':'打卡',goalText(g))+`<form novalidate>
    <div class="shot"><span>${r.photo?'':`拍照或選照片${g.photo?'':'<br><small>可不放</small>'}`}</span>${r.photo?`<img alt="目前的照片" data-r="${esc(r.id)}" data-w="800"><em>換一張</em>`:''}<input type="file" accept="image/*" aria-label="拍照或選照片"></div>
-   <label for="f-t">${g.label}${g.body?'（可不填）':''}</label><input id="f-t" maxlength="100" placeholder="${esc(g.ph)}" value="${esc(r.title)}" autocomplete="off">
+   <label for="f-t">${g.label}${g.body||g.opt?'（可不填）':''}</label>${g.skills?`<select id="f-t"><option value="">請選擇</option>${g.skills.map(x=>`<option ${r.skill===x.k?'selected':''}>${x.k}</option>`).join('')}</select>`:`<input id="f-t" maxlength="100" placeholder="${esc(g.ph)}" value="${esc(r.title)}" autocomplete="off">`}
+   ${g.money?`<label for="f-v">金額（元）</label><input id="f-v" inputmode="numeric" maxlength="9" placeholder="例：500" value="${esc(r.value)}">`:''}
    ${g.body?`<label for="f-v">今天體重（公斤）</label><input id="f-v" inputmode="decimal" maxlength="5" placeholder="例：66.5" value="${esc(r.value)}">
    <label class="chk"><input type="checkbox" id="f-d" ${r.done?'checked':''}>達標了：體重到了，也有人說身材好</label>`:''}
    <label for="f-date">日期</label><input id="f-date" type="date" min="2027-01-01" max="${maxDate()}" value="${esc(r.date)}">
@@ -149,11 +152,12 @@ function form(goal,rec){
   shot.querySelector('input').onchange=async e=>{const file=e.target.files[0];if(!file)return;err();
     try{data=await shrink(file);dirty=true;shot.querySelectorAll('span,img,em').forEach(x=>x.remove());shot.insertAdjacentHTML('afterbegin',`<img alt="打卡照片預覽" src="${data}"><em>換一張</em>`)}catch(x){err(x.message)}};
   f.onsubmit=async e=>{e.preventDefault();if(busy)return;
-    const q=s=>f.querySelector(s),title=q('#f-t').value.trim(),date=q('#f-date').value,value=g.body?q('#f-v').value.trim().replace(',','.'):'';
-    if(!title&&!g.body)return err('請填'+g.label),q('#f-t').focus();
+    const q=s=>f.querySelector(s),title=q('#f-t').value.trim(),date=q('#f-date').value,value=g.body?q('#f-v').value.trim().replace(',','.'):g.money?q('#f-v').value.replace(/[,，\s]/g,''):'';
+    if(!title&&!g.body&&!g.opt)return err((g.skills?'請選擇':'請填')+g.label),q('#f-t').focus();
     if(g.photo&&!data&&!r.photo)return err('請先拍一張餐點照片');
     if(!/^2027-/.test(date)||date>maxDate())return err('日期請選 2027 年內，且不晚於今天');
-    if(value&&!(+value>20&&+value<300))return err('體重請填數字，例如 66.5');
+    if(g.money&&!(/^\d+$/.test(value)&&+value>0))return err('金額請填數字，例如 500'),q('#f-v').focus();
+    if(g.body&&value&&!(+value>20&&+value<300))return err('體重請填數字，例如 66.5');
     if(g.body&&!value&&!q('#f-d').checked&&!data&&!r.photo)return err('請填體重或放一張照片');
     const b=q('.btn');busy=true;b.disabled=true;b.textContent='儲存中…';err();
     const before=C;

@@ -4,8 +4,9 @@ var SETUP_KEY = '__KEY__';           // 只用於第一次設定密碼的專屬�
 var BODY_GOAL = '__BODY__';
 var COLS = ['id','goal','date','title','note','value','done','photo','private','created'];
 var RCOLS = ['id','type','name','date','created'];
-var GOALS = ['food','sunrise','books','hike','arts','camp','cook','run','reels','abroad','friends','workout','body',
-  'places','family','solo','ai','heritage','reflect','film','write','tidy','sport','checkup','invoice'];
+var GOALS = ['food','aimoney','books','hike','arts','camp','cook','marathon','video','abroad','friends','gym','body','places','reunion','round','course','interview','cert','volley','write','tidy','match','sugar','invoice'];
+var SKILLS = ['防守','舉球','發球','攻擊'];
+var MONEY_TARGET = 10000;
 
 function props_() { return PropertiesService.getScriptProperties(); }
 
@@ -103,15 +104,17 @@ function rows_(name, cols) {
   }).filter(function (o) { return o.id; });
 }
 function state_(owner) {
-  var recs = rows_('打卡紀錄', COLS).map(function (r) {
+  var recs0 = rows_('打卡紀錄', COLS), recs = recs0.map(function (r) {
     var priv = r.private === '1';
     var o = { id: r.id, goal: r.goal, date: r.date, done: r.done === '1', private: priv };
+    if (r.goal === 'volley') o.skill = r.title;
     if (owner || !priv) { o.title = r.goal === 'body' && !owner ? '' : r.title; o.photo = r.photo; }
     if (owner) { o.note = r.note; o.value = r.value; }
     return o;
   });
   var rewards = rows_('獎勵兌換', RCOLS).map(function (r) { return { id: r.id, type: r.type, name: r.name, date: r.date }; });
   var s = { owner: owner, records: recs, rewards: rewards };
+  s.moneyDone = recs0.filter(function (r) { return r.goal === 'aimoney'; }).reduce(function (a, r) { return a + (Number(r.value) || 0); }, 0) >= MONEY_TARGET;
   if (owner) s.bodyGoal = BODY_GOAL;
   return s;
 }
@@ -125,6 +128,8 @@ function save_(d) {
   if (!/^[\w-]{8,40}$/.test(d.id || '')) throw new Error('紀錄編號錯誤');
   if (GOALS.indexOf(d.goal) < 0) throw new Error('找不到這個目標');
   if (!/^2027-\d\d-\d\d$/.test(d.date || '')) throw new Error('日期需在 2027 年');
+  if (d.goal === 'volley' && SKILLS.indexOf(d.title) < 0) throw new Error('請選擇達標的能力');
+  if (d.goal === 'aimoney' && !/^[1-9]\d{0,8}$/.test(d.value || '')) throw new Error('金額請填數字');
   var old = find_('打卡紀錄', COLS, d.id);
   var photo = old ? old.photo : '', priv = !!d.private;
   if (d.photoData) {

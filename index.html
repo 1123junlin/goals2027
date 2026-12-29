@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Huninn&display=swap">
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
 <div class="wrap">
@@ -38,11 +38,11 @@
   <main id="v-log" hidden><h2>打卡紀錄</h2><div id="log"></div></main>
   <main id="v-event" hidden><div id="event"></div></main>
   <main id="v-small" hidden>
-    <h2>幸運/感謝</h2>
+    <h2>☘️幸運/❤️感謝</h2>
     <form id="s-form" class="panel" novalidate>
       <div class="seg" role="radiogroup" aria-label="類別">
-        <label><input type="radio" name="kind" value="lucky" checked><span>幸運</span></label>
-        <label><input type="radio" name="kind" value="thanks"><span>感謝</span></label>
+        <label><input type="radio" name="kind" value="lucky" checked><span>☘️ 幸運</span></label>
+        <label><input type="radio" name="kind" value="thanks"><span>❤️ 感謝</span></label>
       </div>
       <label for="s-t" id="s-l">今天有什麼幸運的事？</label>
       <textarea id="s-t" maxlength="300"></textarea>
@@ -61,13 +61,13 @@
   <button type="button" data-v="board" aria-current="page">賓果</button>
   <button type="button" data-v="log">紀錄</button>
   <button type="button" data-v="event">大記事</button>
-  <button type="button" data-v="small" hidden>幸運/感謝</button>
+  <button type="button" data-v="small" hidden>☘️幸運/❤️感謝</button>
   <button type="button" data-v="reward">獎勵</button>
 </nav>
 <dialog id="sheet" class="sheet"></dialog>
 <dialog id="ask" class="ask"></dialog>
 <div id="party" class="party" hidden><canvas></canvas><div role="status"></div></div>
 <div id="toast" class="toast" role="status" hidden></div>
-<script src="config.js?v=4"></script><script src="goals.js?v=4"></script><script src="app.js?v=4"></script>
+<script src="config.js?v=5"></script><script src="goals.js?v=5"></script><script src="app.js?v=5"></script>
 </body>
 </html>

@@ -66,7 +66,7 @@ const GOALS = [
 /* 大記事：不在 25 格內，獨立一頁 */
 const EVENT = {id:'event',name:'大記事',full:'記下今年值得記住的事',n:1,label:'標題',ph:'例：第一次完成全馬',bg:'#FFF0C9',svg:ICON('<path d="M12 4v41" stroke="#35516B" stroke-width="4" stroke-linecap="round"/><path d="M12 7h27l-6 9 6 9H12z" fill="#E8765F"/><path d="m22 10.5 1.7 3.5 3.9.5-2.8 2.7.7 3.8-3.5-1.8-3.5 1.8.7-3.8-2.8-2.7 3.9-.5z" fill="#fff"/>')};
 /* 幸運/感謝 */
-const KIND = {lucky:{name:'幸運',ask:'今天有什麼幸運的事？',ph:'例：剛到車站，車就來了'},thanks:{name:'感謝',ask:'今天想感謝誰，或感謝什麼？',ph:'例：謝謝同事幫我留了便當'}};
+const KIND = {lucky:{name:'☘️ 幸運',ask:'今天有什麼幸運的事？',ph:'例：剛到車站，車就來了'},thanks:{name:'❤️ 感謝',ask:'今天想感謝誰，或感謝什麼？',ph:'例：謝謝同事幫我留了便當'}};
 const RULE = {event:10,each:10, single:50, finish:50, line:100, full:500, voucher:200, trip:3000};
 const TREATS = [
  {name:'手搖飲',svg:ICON('<path d="M27 14 31 3h5" stroke="#E8765F" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M10 14h28l-4 29H14z" fill="#D8A878"/><path d="M8 11h32v6H8z" fill="#7CC6B4"/><path d="m12.5 28 1.5 15h20l1.5-15z" fill="#B97F52"/><g fill="#4A3328"><circle cx="18" cy="39" r="2.5"/><circle cx="24" cy="38" r="2.5"/><circle cx="30" cy="39" r="2.5"/><circle cx="21" cy="33.5" r="2.5"/><circle cx="27.5" cy="33" r="2.5"/></g>')},

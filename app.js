@@ -99,7 +99,7 @@ function renderSmall(){
   if(!S.owner){$('#small').innerHTML='';$('#s-sum').textContent='';if(view==='small')show('board');return}
   $('#s-d').min=START;$('#s-d').max=maxDate();if(!$('#s-d').value)$('#s-d').value=defDate();
   const rs=sorted(S.records.filter(r=>KIND[r.goal])),t=defDate(),n=k=>rs.filter(r=>r.date===t&&r.goal===k).length;let d='',h='';
-  $('#s-sum').textContent=`今天記了 ${n('lucky')} 件幸運、${n('thanks')} 件感謝`;
+  $('#s-sum').textContent=`今天記了 ${n('lucky')} 件☘️幸運、${n('thanks')} 件❤️感謝`;
   rs.forEach(r=>{if(r.date!==d){if(d)h+='</ul>';d=r.date;h+=`<p class="month">${d<'2027'?'2026 年 ':''}${fmt(d)}（${'日一二三四五六'[new Date(d+'T00:00:00Z').getUTCDay()]}）</p><ul class="small">`}
     h+=`<li class="${r.goal}"><span class="tag">${KIND[r.goal].name}</span><p class="note">${esc(r.title)}</p><button type="button" class="link" data-sedit="${esc(r.id)}">修改</button><button type="button" class="link" data-sdel="${esc(r.id)}">刪除</button></li>`});
   $('#small').innerHTML=h?h+'</ul>':'<p class="empty">還沒有紀錄。<br>一杯剛好的咖啡、一句謝謝，都可以記。</p>';

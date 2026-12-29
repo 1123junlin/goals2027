@@ -4,7 +4,8 @@ var SETUP_KEY = '__KEY__';           // 只用於第一次設定密碼的專屬�
 var BODY_GOAL = '__BODY__';
 var COLS = ['id','goal','date','title','note','value','done','photo','private','created'];
 var RCOLS = ['id','type','name','date','created'];
-var GOALS = ['food','aimoney','books','hike','arts','camp','cook','marathon','video','abroad','friends','gym','body','places','reunion','walk','course','interview','cert','volley','write','tidy','match','sugar','invoice','event'];
+var GOALS = ['food','aimoney','books','hike','arts','camp','cook','marathon','video','abroad','friends','gym','body','places','reunion','walk','course','interview','cert','volley','write','tidy','match','sugar','invoice','event','lucky','thanks'];
+var SMALL = ['lucky','thanks'];   // 幸運/感謝：只有本人看得到
 var SKILLS = ['防守','舉球','發球','攻擊'];
 var MONEY_TARGET = 10000;
 
@@ -104,7 +105,7 @@ function rows_(name, cols) {
   }).filter(function (o) { return o.id; });
 }
 function state_(owner) {
-  var recs0 = rows_('打卡紀錄', COLS), recs = recs0.map(function (r) {
+  var recs0 = rows_('打卡紀錄', COLS), recs = recs0.filter(function (r) { return owner || SMALL.indexOf(r.goal) < 0; }).map(function (r) {
     var priv = r.private === '1';
     var o = { id: r.id, goal: r.goal, date: r.date, done: r.done === '1', private: priv };
     if (r.goal === 'volley') o.skill = r.title;
@@ -132,7 +133,7 @@ function save_(d) {
   if (d.goal === 'volley' && SKILLS.indexOf(d.title) < 0) throw new Error('請選擇達標的能力');
   if (d.goal === 'aimoney' && !/^[1-9]\d{0,8}$/.test(d.value || '')) throw new Error('金額請填數字');
   var old = find_('打卡紀錄', COLS, d.id);
-  var photo = old ? old.photo : '', priv = !!d.private;
+  var photo = old ? old.photo : '', priv = !!d.private || SMALL.indexOf(d.goal) >= 0;
   if (d.photoData) {
     var f = DriveApp.getFolderById(props_().getProperty('FOLDER')).createFile(
       Utilities.newBlob(Utilities.base64Decode(d.photoData), 'image/jpeg', d.date + '_' + d.goal + '_' + d.id.slice(0, 6) + '.jpg'));
@@ -141,7 +142,7 @@ function save_(d) {
   }
   if (photo) share_(photo, !priv);
   write_('打卡紀錄', COLS, {
-    id: d.id, goal: d.goal, date: d.date, title: clean_(d.title, 100), note: clean_(d.note, 1000),
+    id: d.id, goal: d.goal, date: d.date, title: clean_(d.title, SMALL.indexOf(d.goal) < 0 ? 100 : 300), note: clean_(d.note, 1000),
     value: clean_(d.value, 10), done: d.done ? '1' : '', photo: photo, private: priv ? '1' : '',
     created: old ? old.created : new Date().toISOString()
   }, old && old._row);

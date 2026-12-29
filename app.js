@@ -2,11 +2,13 @@ const $=s=>document.querySelector(s), esc=s=>String(s==null?'':s).replace(/[&<>"
 const store={get(k){try{return localStorage.getItem('bingo27.'+k)}catch(e){return null}},set(k,v){try{v==null?localStorage.removeItem('bingo27.'+k):localStorage.setItem('bingo27.'+k,v)}catch(e){}}};
 let token=store.get('token'), S={owner:false,records:[],rewards:[]}, C, view='board', ready=false;
 try{const c=JSON.parse(store.get('cache'));if(c&&(!c.owner||token)){S=c;ready=true}}catch(e){}
-const byId=id=>GOALS.find(g=>g.id===id), G=GOALS.map((g,i)=>[g,i]);
+const byId=id=>id==='event'?EVENT:GOALS.find(g=>g.id===id), G=GOALS.map((g,i)=>[g,i]);
 const uid=()=>Date.now().toString(36)+Array.from(crypto.getRandomValues(new Uint8Array(8)),b=>b.toString(36).padStart(2,'0')).join('');
 const today=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
-const defDate=()=>{const t=today();return t<'2027-01-01'?'2027-01-01':t>'2027-12-31'?'2027-12-31':t};
-const maxDate=()=>today().startsWith('2027')?today():'2027-12-31';
+const START='2026-12-29',END='2027-12-31';
+const defDate=()=>{const t=today();return t<START?START:t>END?END:t};
+const maxDate=defDate;
+const monthName=d=>(d<'2027'?'2026 年 ':'')+(+d.slice(5,7))+' 月';
 const fmt=d=>{const [,m,x]=String(d).split('-');return `${+m} 月 ${+x} 日`};
 
 async function api(body){
@@ -39,7 +41,7 @@ const cap=g=>g.n>1?`${C.count[g.id]}/${g.n}`:C.count[g.id]?'完成':g.money&&S.o
 function render(){
   C=calc(S.records,S.moneyDone);
   $('#who').textContent=S.owner?'登出':'登入';
-  notice(ready?(S.owner&&today()<'2027-01-01'?'2027 年 1 月 1 日正式開始。現在可以先試打卡，試完刪除就好。':''):'讀取中…');
+  notice(ready?'':'讀取中…');
   $('#pts').textContent=C.pts.toLocaleString();
   const v=vouchers(),left=RULE.voucher-C.pts%RULE.voucher;
   $('#nextText').textContent=v&&S.owner?`有 ${v} 個小獎可以兌換`:`再 ${left} 分得到小獎`;
@@ -58,7 +60,7 @@ function render(){
     el.setAttribute('aria-label',`${g.full}，${c}/${g.n}`);
   });
   $('#hint').textContent=S.owner?'點任一格就能打卡':'點任一格看打卡紀錄';
-  renderLog();renderReward();
+  renderLog();renderEvent();renderReward();
 }
 function photoTag(r,g){
   if(!r.photo)return `<span class="ph" style="--tint:${g.bg}">${g.svg}</span>`;
@@ -73,10 +75,19 @@ function recHTML(r,inSheet){
 }
 const sorted=a=>[...a].sort((x,y)=>y.date.localeCompare(x.date)||y.id.localeCompare(x.id));
 function renderLog(){
-  const rs=sorted(S.records);let m='',h='';
-  rs.forEach(r=>{const k=r.date.slice(5,7);if(k!==m){m=k;h+=`<p class="month">${+k} 月</p>`}h+=recHTML(r)});
+  const rs=sorted(S.records.filter(r=>r.goal!=='event'));let m='',h='';
+  rs.forEach(r=>{const k=r.date.slice(0,7);if(k!==m){m=k;h+=`<p class="month">${monthName(r.date)}</p>`}h+=recHTML(r)});
   $('#log').innerHTML=h||`<p class="empty">還沒有打卡紀錄。${S.owner?'<br>回到賓果，點一格開始第一次打卡。':''}</p>`;
   photos($('#log'));
+}
+function renderEvent(){
+  const rs=sorted(S.records.filter(r=>r.goal==='event'&&(S.owner||!r.private)));let m='',h='';
+  rs.forEach(r=>{const [,mm,dd]=r.date.split('-'),k=r.date.slice(0,7);if(k!==m){if(m)h+='</ol>';m=k;h+=`<p class="month">${monthName(r.date)}</p><ol class="line">`}
+    h+=`<li><p class="day">${+mm}/${+dd}${r.private?'，只有我看得到':''}</p><h3>${esc(r.title)}</h3>
+    ${r.photo?`<button type="button" class="pic" data-photo="${esc(r.id)}" aria-label="放大照片"><img alt="${esc(r.title)}" data-r="${esc(r.id)}" data-w="1000"></button>`:''}
+    ${r.note?`<p class="note">${esc(r.note)}</p>`:''}${S.owner?`<button type="button" class="link" data-edit="${esc(r.id)}">修改</button><button type="button" class="link" data-del="${esc(r.id)}">刪除</button>`:''}</li>`});
+  $('#event').innerHTML=`<h2>2027 重要大記事</h2>${S.owner?'<button type="button" class="btn" data-new="event" style="margin:0 0 6px">新增大記事</button>':''}${h?h+'</ol>':`<p class="empty">還沒有大記事。${S.owner?'<br>值得記住的事發生時，就來這裡寫一筆。':''}</p>`}`;
+  photos($('#event'));
 }
 function renderReward(){
   const v=vouchers(),used=S.rewards,trip=used.find(r=>r.type==='trip'),open=C.pts>=RULE.trip,plane=byId('abroad').svg;
@@ -90,7 +101,7 @@ function renderReward(){
   <section class="panel"><h3>兌換紀錄</h3>${used.length?sorted(used).map(r=>`<div class="rec"><div class="tx"><b>${esc(r.name)}</b><p class="sub">${fmt(r.date)}</p></div>${S.owner?`<button type="button" class="link" data-unr="${esc(r.id)}">取消兌換</button>`:''}</div>`).join(''):'<p class="sub">還沒有兌換過。</p>'}</section>
   <section class="panel"><h3>怎麼得分</h3><table class="rules">
   <tr><td>累積型目標，每前進一次</td><td>+${RULE.each}</td></tr><tr><td>累積型目標全部達成</td><td>+${RULE.finish}</td></tr>
-  <tr><td>單次型目標完成</td><td>+${RULE.single}</td></tr><tr><td>連成一條線（橫、直、斜）</td><td>+${RULE.line}</td></tr><tr><td>25 格全滿</td><td>+${RULE.full}</td></tr></table></section>`;
+  <tr><td>單次型目標完成</td><td>+${RULE.single}</td></tr><tr><td>連成一條線（橫、直、斜）</td><td>+${RULE.line}</td></tr><tr><td>25 格全滿</td><td>+${RULE.full}</td></tr><tr><td>記一則大記事</td><td>+${RULE.event}</td></tr></table></section>`;
 }
 
 /* ---------- 照片 ---------- */
@@ -136,16 +147,16 @@ function detail(id){
 }
 function form(goal,rec){
   const g=byId(goal),r=rec||{id:uid(),date:defDate(),private:!!(g.body||g.priv)};let data=null;dirty=false;
-  openSheet(head(g,rec?'修改紀錄':g.body?'記錄體態':g.money?'記錄收入':'打卡',goalText(g))+`<form novalidate>
+  openSheet(head(g,rec?(goal==='event'?'修改大記事':'修改紀錄'):goal==='event'?'新增大記事':g.body?'記錄體態':g.money?'記錄收入':'打卡',goalText(g))+`<form novalidate>
    <div class="shot"><span>${r.photo?'':`拍照或選照片${g.photo?'':'<br><small>可不放</small>'}`}</span>${r.photo?`<img alt="目前的照片" data-r="${esc(r.id)}" data-w="800"><em>換一張</em>`:''}<input type="file" accept="image/*" aria-label="拍照或選照片"></div>
    <label for="f-t">${g.label}${g.body||g.opt?'（可不填）':''}</label>${g.skills?`<select id="f-t"><option value="">請選擇</option>${g.skills.map(x=>`<option ${r.skill===x.k?'selected':''}>${x.k}</option>`).join('')}</select>`:`<input id="f-t" maxlength="100" placeholder="${esc(g.ph)}" value="${esc(r.title)}" autocomplete="off">`}
    ${g.money?`<label for="f-v">金額（元）</label><input id="f-v" inputmode="numeric" maxlength="9" placeholder="例：500" value="${esc(r.value)}">`:''}
    ${g.body?`<label for="f-v">今天體重（公斤）</label><input id="f-v" inputmode="decimal" maxlength="5" placeholder="例：66.5" value="${esc(r.value)}">
    <label class="chk"><input type="checkbox" id="f-d" ${r.done?'checked':''}>達標了：體重到了，也有人說身材好</label>`:''}
-   <label for="f-date">日期</label><input id="f-date" type="date" min="2027-01-01" max="${maxDate()}" value="${esc(r.date)}">
-   <label for="f-n">心得（只有我看得到）</label><textarea id="f-n" maxlength="1000" placeholder="一句話也可以">${esc(r.note)}</textarea>
-   <label class="chk"><input type="checkbox" id="f-p" ${r.private?'checked':''}>這筆不公開，只算進度</label>
-   <p class="err" role="alert" hidden></p><button class="btn">${rec?'儲存修改':'完成打卡'}</button></form>`,g.bg);
+   <label for="f-date">日期（可補登之前的日子）</label><input id="f-date" type="date" min="${START}" max="${maxDate()}" value="${esc(r.date)}">
+   <label for="f-n">${goal==='event'?'說明（可不填）':'心得（只有我看得到）'}</label><textarea id="f-n" maxlength="1000" placeholder="一句話也可以">${esc(r.note)}</textarea>
+   <label class="chk"><input type="checkbox" id="f-p" ${r.private?'checked':''}>${goal==='event'?'這則不公開，只有我看得到':'這筆不公開，只算進度'}</label>
+   <p class="err" role="alert" hidden></p><button class="btn">${rec?'儲存修改':goal==='event'?'儲存大記事':'完成打卡'}</button></form>`,g.bg);
   photos(sheet);
   const f=sheet.querySelector('form'),shot=f.querySelector('.shot'),err=t=>{const e=f.querySelector('.err');e.hidden=!t;e.textContent=t||''};
   f.oninput=()=>dirty=true;
@@ -155,7 +166,7 @@ function form(goal,rec){
     const q=s=>f.querySelector(s),title=q('#f-t').value.trim(),date=q('#f-date').value,value=g.body?q('#f-v').value.trim().replace(',','.'):g.money?q('#f-v').value.replace(/[,，\s]/g,''):'';
     if(!title&&!g.body&&!g.opt)return err((g.skills?'請選擇':'請填')+g.label),q('#f-t').focus();
     if(g.photo&&!data&&!r.photo)return err('請先拍一張餐點照片');
-    if(!/^2027-/.test(date)||date>maxDate())return err('日期請選 2027 年內，且不晚於今天');
+    if(!date||date<START||date>maxDate())return err('日期請選 2026/12/29 到今天之間');
     if(g.money&&!(/^\d+$/.test(value)&&+value>0))return err('金額請填數字，例如 500'),q('#f-v').focus();
     if(g.body&&value&&!(+value>20&&+value<300))return err('體重請填數字，例如 66.5');
     if(g.body&&!value&&!q('#f-d').checked&&!data&&!r.photo)return err('請填體重或放一張照片');
@@ -183,11 +194,11 @@ function loginForm(key){
 /* ---------- 慶祝 ---------- */
 function celebrate(a,goal){
   const g=byId(goal),i=GOALS.indexOf(g),el=$('#board').children[i],gain=C.pts-a.pts;
-  show('board');el.classList.remove('pop');void el.offsetWidth;el.classList.add('pop');
+  if(goal==='event')show('event');else{show('board');el.classList.remove('pop');void el.offsetWidth;el.classList.add('pop')}
   const nl=C.lines.length-a.lines.length,nd=C.done[i]&&!a.done[i],nt=C.pts>=RULE.trip&&a.pts<RULE.trip,nv=Math.floor(C.pts/RULE.voucher)-Math.floor(a.pts/RULE.voucher);
   const sub=[`+${gain} 分`];if(nt)sub.push('大獎「一趟出國」解鎖了');if(nv>0)sub.push(`得到 ${nv} 個小獎`);
   if(C.full&&!a.full)party('25 格全滿',sub);else if(nl>0)party(`連成 ${nl} 條線`,sub);else if(nt)party('大獎解鎖',sub);else if(nd)party(`${g.name}，達成`,sub);else if(nv>0)party('得到小獎',[`+${gain} 分`,'到「獎勵」選一個吧']);
-  else toast(gain>0?`打卡成功，+${gain} 分`:'已儲存');
+  else toast(gain>0?`${goal==='event'?'已記下':'打卡成功'}，+${gain} 分`:'已儲存');
 }
 function party(t,sub){$('#toast').hidden=true;
   const p=$('#party'),cv=p.querySelector('canvas'),x=cv.getContext('2d');p.querySelector('div').innerHTML=`<b>${esc(t)}</b>${sub.map(s=>`<p>${esc(s)}</p>`).join('')}`;p.hidden=false;
@@ -199,7 +210,7 @@ function party(t,sub){$('#toast').hidden=true;
 }
 
 /* ---------- 操作 ---------- */
-function show(v){view=v;['board','log','reward'].forEach(k=>$('#v-'+k).hidden=k!==v);document.querySelectorAll('.tabs button').forEach(b=>b.dataset.v===v?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));scrollTo(0,0)}
+function show(v){view=v;['board','log','event','reward'].forEach(k=>$('#v-'+k).hidden=k!==v);document.querySelectorAll('.tabs button').forEach(b=>b.dataset.v===v?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));scrollTo(0,0)}
 async function act(body,msg){if(busy)return;busy=true;toast('處理中…');try{apply(await api(body));toast(msg);return true}catch(e){toast(e.message)}finally{busy=false}}
 document.addEventListener('click',async e=>{
   const t=e.target.closest('button');if(!t||t.closest('#ask'))return;const d=t.dataset;

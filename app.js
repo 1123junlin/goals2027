@@ -23,7 +23,7 @@ async function load(){
   try{const s=await api(token?{action:'state'}:null);if(token&&!s.owner){token=null;store.set('token',null)}apply(s)}
   catch(e){notice(ready?'目前連不上雲端，先顯示上次的資料。':'讀取失敗：'+e.message)}
 }
-function logout(){token=null;store.set('token',null);store.set('cache',null);S={...S,owner:false,bodyGoal:undefined,records:S.records.map(r=>r.private?{id:r.id,goal:r.goal,date:r.date,done:r.done,skill:r.skill,private:true}:{...r,note:undefined,value:undefined})};render()}
+function logout(){token=null;store.set('token',null);store.set('cache',null);S={...S,owner:false,bodyGoal:undefined,records:S.records.filter(r=>!KIND[r.goal]).map(r=>r.private?{id:r.id,goal:r.goal,date:r.date,done:r.done,skill:r.skill,private:true}:{...r,note:undefined,value:undefined})};render()}
 function notice(t){const n=$('#notice');n.hidden=!t;n.textContent=t||''}
 let tt;function toast(t){const e=$('#toast');e.textContent=t;e.hidden=false;clearTimeout(tt);tt=setTimeout(()=>e.hidden=true,3000)}
 
@@ -60,7 +60,7 @@ function render(){
     el.setAttribute('aria-label',`${g.full}，${c}/${g.n}`);
   });
   $('#hint').textContent=S.owner?'點任一格就能打卡':'點任一格看打卡紀錄';
-  renderLog();renderEvent();renderReward();
+  renderLog();renderEvent();renderSmall();renderReward();
 }
 function photoTag(r,g){
   if(!r.photo)return `<span class="ph" style="--tint:${g.bg}">${g.svg}</span>`;
@@ -75,7 +75,7 @@ function recHTML(r,inSheet){
 }
 const sorted=a=>[...a].sort((x,y)=>y.date.localeCompare(x.date)||y.id.localeCompare(x.id));
 function renderLog(){
-  const rs=sorted(S.records.filter(r=>r.goal!=='event'));let m='',h='';
+  const rs=sorted(S.records.filter(r=>r.goal!=='event'&&!KIND[r.goal]));let m='',h='';
   rs.forEach(r=>{const k=r.date.slice(0,7);if(k!==m){m=k;h+=`<p class="month">${monthName(r.date)}</p>`}h+=recHTML(r)});
   $('#log').innerHTML=h||`<p class="empty">還沒有打卡紀錄。${S.owner?'<br>回到賓果，點一格開始第一次打卡。':''}</p>`;
   photos($('#log'));
@@ -89,6 +89,34 @@ function renderEvent(){
   $('#event').innerHTML=`<h2>2027 重要大記事</h2>${S.owner?'<button type="button" class="btn" data-new="event" style="margin:0 0 6px">新增大記事</button>':''}${h?h+'</ol>':`<p class="empty">還沒有大記事。${S.owner?'<br>值得記住的事發生時，就來這裡寫一筆。':''}</p>`}`;
   photos($('#event'));
 }
+/* ---------- 幸運/感謝：只有本人看得到，不計分 ---------- */
+let sEdit=null;
+const sf=$('#s-form'),sKind=()=>sf.elements.kind.value;
+function sLabel(){const k=KIND[sKind()];$('#s-l').textContent=k.ask;$('#s-t').placeholder=k.ph}
+function sReset(){const k=sKind();sEdit=null;sf.reset();sf.elements.kind.value=k;$('#s-d').value=defDate();$('#s-x').hidden=true;sf.querySelector('.btn').textContent='記下來';sf.querySelector('.err').hidden=true;sLabel()}
+function renderSmall(){
+  document.querySelector('.tabs [data-v=small]').hidden=!S.owner;
+  if(!S.owner){$('#small').innerHTML='';$('#s-sum').textContent='';if(view==='small')show('board');return}
+  $('#s-d').min=START;$('#s-d').max=maxDate();if(!$('#s-d').value)$('#s-d').value=defDate();
+  const rs=sorted(S.records.filter(r=>KIND[r.goal])),t=defDate(),n=k=>rs.filter(r=>r.date===t&&r.goal===k).length;let d='',h='';
+  $('#s-sum').textContent=`今天記了 ${n('lucky')} 件幸運、${n('thanks')} 件感謝`;
+  rs.forEach(r=>{if(r.date!==d){if(d)h+='</ul>';d=r.date;h+=`<p class="month">${d<'2027'?'2026 年 ':''}${fmt(d)}（${'日一二三四五六'[new Date(d+'T00:00:00Z').getUTCDay()]}）</p><ul class="small">`}
+    h+=`<li class="${r.goal}"><span class="tag">${KIND[r.goal].name}</span><p class="note">${esc(r.title)}</p><button type="button" class="link" data-sedit="${esc(r.id)}">修改</button><button type="button" class="link" data-sdel="${esc(r.id)}">刪除</button></li>`});
+  $('#small').innerHTML=h?h+'</ul>':'<p class="empty">還沒有紀錄。<br>一杯剛好的咖啡、一句謝謝，都可以記。</p>';
+}
+sf.addEventListener('change',e=>{if(e.target.name==='kind')sLabel()});
+$('#s-x').onclick=sReset;
+sf.onsubmit=async e=>{e.preventDefault();if(busy)return;
+  const er=sf.querySelector('.err'),bad=x=>{er.hidden=false;er.textContent=x},t=$('#s-t').value.trim(),date=$('#s-d').value,b=sf.querySelector('.btn');
+  if(!t){bad('請先寫下內容');return $('#s-t').focus()}
+  if(!date||date<START||date>maxDate())return bad('日期請選 2026/12/29 到今天之間');
+  if(!sf.dataset.id)sf.dataset.id=uid();
+  busy=true;b.disabled=true;b.textContent='儲存中…';er.hidden=true;const ed=sEdit;
+  try{const s=await api({action:'save',record:{id:ed||sf.dataset.id,goal:sKind(),date,title:t,done:true,private:true}});busy=false;delete sf.dataset.id;sReset();apply(s);toast(ed?'已修改':'記下來了')}
+  catch(x){busy=false;b.textContent='再試一次';bad(x.message+(x.message.includes('連線')?'。你寫的內容還在。':''))}
+  b.disabled=false;
+};
+sLabel();
 function renderReward(){
   const v=vouchers(),used=S.rewards,trip=used.find(r=>r.type==='trip'),open=C.pts>=RULE.trip,plane=byId('abroad').svg;
   $('#reward').innerHTML=`<h2>獎勵</h2>
@@ -210,7 +238,7 @@ function party(t,sub){$('#toast').hidden=true;
 }
 
 /* ---------- 操作 ---------- */
-function show(v){view=v;['board','log','event','reward'].forEach(k=>$('#v-'+k).hidden=k!==v);document.querySelectorAll('.tabs button').forEach(b=>b.dataset.v===v?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));scrollTo(0,0)}
+function show(v){view=v;['board','log','event','small','reward'].forEach(k=>$('#v-'+k).hidden=k!==v);document.querySelectorAll('.tabs button').forEach(b=>b.dataset.v===v?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));scrollTo(0,0)}
 async function act(body,msg){if(busy)return;busy=true;toast('處理中…');try{apply(await api(body));toast(msg);return true}catch(e){toast(e.message)}finally{busy=false}}
 document.addEventListener('click',async e=>{
   const t=e.target.closest('button');if(!t||t.closest('#ask'))return;const d=t.dataset;
@@ -220,6 +248,8 @@ document.addEventListener('click',async e=>{
   if(d.new)return form(d.new);
   if(d.edit){const r=S.records.find(x=>x.id===d.edit);return form(r.goal,r)}
   if(d.del){const r=S.records.find(x=>x.id===d.del);if(await ask('刪除這筆紀錄和照片？積分會一起扣回。','刪除',true)&&await act({action:'delete',id:r.id},'已刪除')&&sheet.open)detail(r.goal);return}
+  if(d.sedit){const r=S.records.find(x=>x.id===d.sedit);sEdit=r.id;sf.elements.kind.value=r.goal;sLabel();$('#s-t').value=r.title;$('#s-d').value=r.date;$('#s-x').hidden=false;sf.querySelector('.btn').textContent='儲存修改';scrollTo(0,0);$('#s-t').focus();return}
+  if(d.sdel){if(await ask('刪除這則紀錄？','刪除',true)&&await act({action:'delete',id:d.sdel},'已刪除')&&sEdit===d.sdel)sReset();return}
   if(d.photo){const r=S.records.find(x=>x.id===d.photo);askD.className='ask view';askD.innerHTML=`<img alt="${esc(r.title||'打卡照片')}" data-r="${esc(r.id)}" data-w="1600"><button type="button" class="btn alt">關閉</button>`;askD.onclose=null;askD.onclick=()=>askD.close();photos(askD);return askD.showModal()}
   if(d.treat){const n=TREATS[d.treat].name;if(await ask(`用 1 次小獎兌換「${n}」？`,'兌換'))await act({action:'redeem',reward:{id:uid(),type:'small',name:n,date:today()}},`好好享受${n}`);return}
   if('trip'in d){if(await ask('兌換大獎「一趟出國」？','兌換'))await act({action:'redeem',reward:{id:uid(),type:'trip',name:'一趟出國',date:today()}},'出發吧');return}

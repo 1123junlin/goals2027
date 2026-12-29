@@ -4,7 +4,7 @@ var SETUP_KEY = '__KEY__';           // 只用於第一次設定密碼的專屬�
 var BODY_GOAL = '__BODY__';
 var COLS = ['id','goal','date','title','note','value','done','photo','private','created'];
 var RCOLS = ['id','type','name','date','created'];
-var GOALS = ['food','aimoney','books','hike','arts','camp','cook','marathon','video','abroad','friends','gym','body','places','reunion','round','course','interview','cert','volley','write','tidy','match','sugar','invoice'];
+var GOALS = ['food','aimoney','books','hike','arts','camp','cook','marathon','video','abroad','friends','gym','body','places','reunion','walk','course','interview','cert','volley','write','tidy','match','sugar','invoice'];
 var SKILLS = ['防守','舉球','發球','攻擊'];
 var MONEY_TARGET = 10000;
 

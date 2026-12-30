@@ -2,7 +2,7 @@
  *  資料存在你自己的 Google 試算表與雲端硬碟。第一次請執行 setup()。 */
 var SETUP_KEY = '__KEY__';           // 只用於第一次設定密碼的專屬連結
 var BODY_GOAL = '__BODY__';
-var COLS = ['id','goal','date','title','note','value','done','photo','private','created'];
+var COLS = ['id','goal','date','title','note','value','done','photo','private','created','pos'];
 var RCOLS = ['id','type','name','date','created'];
 var GOALS = ['food','aimoney','books','hike','arts','camp','cook','marathon','video','abroad','friends','gym','body','places','reunion','walk','course','interview','cert','volley','write','tidy','match','sugar','invoice','event','lucky','thanks'];
 var SMALL = ['lucky','thanks'];   // 幸運/感謝：只有本人看得到
@@ -109,7 +109,7 @@ function state_(owner) {
     var priv = r.private === '1';
     var o = { id: r.id, goal: r.goal, date: r.date, done: r.done === '1', private: priv };
     if (r.goal === 'volley') o.skill = r.title;
-    if (owner || !priv) { o.title = r.goal === 'body' && !owner ? '' : r.title; o.photo = r.photo; }
+    if (owner || !priv) { o.title = r.goal === 'body' && !owner ? '' : r.title; o.photo = r.photo; o.pos = r.pos; }
     if (owner || (r.goal === 'event' && !priv)) o.note = r.note;
     if (owner) { o.value = r.value; }
     return o;
@@ -144,7 +144,8 @@ function save_(d) {
   write_('打卡紀錄', COLS, {
     id: d.id, goal: d.goal, date: d.date, title: clean_(d.title, SMALL.indexOf(d.goal) < 0 ? 100 : 300), note: clean_(d.note, 1000),
     value: clean_(d.value, 10), done: d.done ? '1' : '', photo: photo, private: priv ? '1' : '',
-    created: old ? old.created : new Date().toISOString()
+    created: old ? old.created : new Date().toISOString(),
+    pos: !photo ? '' : d.pos === undefined ? (old && old.pos) || '' : /^\d{1,3}(\.\d)?,\d{1,3}(\.\d)?,[1-3](\.\d{1,2})?$/.test(d.pos) ? d.pos : ''
   }, old && old._row);
 }
 function share_(id, open) {

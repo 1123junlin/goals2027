@@ -136,11 +136,36 @@ function renderReward(){
 const pcache={};
 async function photoData(id){return pcache[id]||(pcache[id]='data:image/jpeg;base64,'+(await api({action:'photo',id})).data)}
 function photos(root){root.querySelectorAll('img[data-r]').forEach(im=>{
-  const r=S.records.find(x=>x.id===im.dataset.r);im.loading='lazy';im.referrerPolicy='no-referrer';
+  const r=S.records.find(x=>x.id===im.dataset.r);im.loading='lazy';if(!im.closest('.view'))place(im,parsePos(r.pos));im.referrerPolicy='no-referrer';
   const viaApi=()=>{im.onerror=null;photoData(r.id).then(u=>im.src=u).catch(()=>im.alt='照片讀取失敗')};
   if(pcache[r.id])im.src=pcache[r.id];else if(r.private)viaApi();
   else{im.onerror=viaApi;im.src=`https://lh3.googleusercontent.com/d/${encodeURIComponent(r.photo)}=w${im.dataset.w||400}`}
 })}
+/* 照片位置：x、y 是 0–100 的焦點，z 是放大倍數；原圖不裁切 */
+const parsePos=s=>{const a=String(s||'').split(',').map(Number);return a.length===3&&a.every(isFinite)?{x:Math.min(100,a[0]),y:Math.min(100,a[1]),z:Math.min(3,Math.max(1,a[2]))}:{x:50,y:50,z:1}};
+function place(im,p){im.style.objectPosition=im.style.transformOrigin=`${p.x}% ${p.y}%`;im.style.transform=p.z>1?`scale(${p.z})`:''}
+function tuner(f,init,onmove){
+  const shot=f.querySelector('.shot'),im=shot.querySelector('img'),zr=f.querySelector('#f-z'),p=parsePos(init),pts=new Map(),lim=(v,a,b)=>Math.min(b,Math.max(a,v));
+  let gap=0;
+  shot.classList.add('has');f.querySelector('.tune').hidden=false;im.draggable=false;im.tabIndex=0;zr.value=p.z;place(im,p);
+  const slack=()=>{const F=shot.clientWidth,s=F/Math.min(im.naturalWidth,im.naturalHeight)*p.z;return [im.naturalWidth*s-F,im.naturalHeight*s-F]};
+  const zoom=z=>{p.z=lim(z,1,3);zr.value=p.z;place(im,p);onmove()};
+  const move=(dx,dy)=>{if(!im.naturalWidth)return;
+    let [a,b]=slack();
+    /* 這個方向沒有多餘畫面時，稍微放大才移得動 */
+    if((Math.abs(dx)>Math.abs(dy)?a:b)<2&&p.z<1.25){zoom(1.25);[a,b]=slack()}
+    if(a>1)p.x=lim(p.x-dx/a*100,0,100);if(b>1)p.y=lim(p.y-dy/b*100,0,100);place(im,p);onmove()};
+  const dist=()=>{const [m,n]=[...pts.values()];return Math.hypot(m.x-n.x,m.y-n.y)};
+  im.onpointerdown=e=>{e.preventDefault();im.focus({preventScroll:true});im.setPointerCapture(e.pointerId);pts.set(e.pointerId,{x:e.clientX,y:e.clientY});if(pts.size===2)gap=dist()};
+  im.onpointermove=e=>{const o=pts.get(e.pointerId);if(!o)return;const dx=e.clientX-o.x,dy=e.clientY-o.y;
+    if(pts.size===1&&Math.hypot(dx,dy)<2)return;
+    pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    if(pts.size===1)move(dx,dy);else if(pts.size===2){const d=dist();if(gap)zoom(p.z*d/gap);gap=d}};
+  im.onpointerup=im.onpointercancel=e=>{pts.delete(e.pointerId);gap=0};
+  im.onkeydown=e=>{const k={ArrowLeft:[-12,0],ArrowRight:[12,0],ArrowUp:[0,-12],ArrowDown:[0,12]}[e.key];if(k){e.preventDefault();move(...k)}};
+  zr.oninput=()=>zoom(+zr.value);
+  return()=>`${+p.x.toFixed(1)},${+p.y.toFixed(1)},${+p.z.toFixed(2)}`;
+}
 function shrink(file){return new Promise((ok,no)=>{
   const u=URL.createObjectURL(file),im=new Image();
   im.onload=()=>{const k=Math.min(1,1600/Math.max(im.naturalWidth,im.naturalHeight)),c=document.createElement('canvas');c.width=Math.round(im.naturalWidth*k);c.height=Math.round(im.naturalHeight*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);ok(c.toDataURL('image/jpeg',.82))};
@@ -177,6 +202,7 @@ function form(goal,rec){
   const g=byId(goal),r=rec||{id:uid(),date:defDate(),private:!!(g.body||g.priv)};let data=null;dirty=false;
   openSheet(head(g,rec?(goal==='event'?'修改大記事':'修改紀錄'):goal==='event'?'新增大記事':g.body?'記錄體態':g.money?'記錄收入':'打卡',goalText(g))+`<form novalidate>
    <div class="shot"><span>${r.photo?'':`拍照或選照片${g.photo?'':'<br><small>可不放</small>'}`}</span>${r.photo?`<img alt="目前的照片" data-r="${esc(r.id)}" data-w="800"><em>換一張</em>`:''}<input type="file" accept="image/*" aria-label="拍照或選照片"></div>
+   <div class="tune" hidden><p class="sub">按住照片拖曳，調整上下左右</p><label class="zoom">縮放<input type="range" id="f-z" min="1" max="3" step="0.01"></label></div>
    <label for="f-t">${g.label}${g.body||g.opt?'（可不填）':''}</label>${g.skills?`<select id="f-t"><option value="">請選擇</option>${g.skills.map(x=>`<option ${r.skill===x.k?'selected':''}>${x.k}</option>`).join('')}</select>`:`<input id="f-t" maxlength="100" placeholder="${esc(g.ph)}" value="${esc(r.title)}" autocomplete="off">`}
    ${g.money?`<label for="f-v">金額（元）</label><input id="f-v" inputmode="numeric" maxlength="9" placeholder="例：500" value="${esc(r.value)}">`:''}
    ${g.body?`<label for="f-v">今天體重（公斤）</label><input id="f-v" inputmode="decimal" maxlength="5" placeholder="例：66.5" value="${esc(r.value)}">
@@ -187,9 +213,10 @@ function form(goal,rec){
    <p class="err" role="alert" hidden></p><button class="btn">${rec?'儲存修改':goal==='event'?'儲存大記事':'完成打卡'}</button></form>`,g.bg);
   photos(sheet);
   const f=sheet.querySelector('form'),shot=f.querySelector('.shot'),err=t=>{const e=f.querySelector('.err');e.hidden=!t;e.textContent=t||''};
+  let pos=r.photo?tuner(f,r.pos,()=>dirty=true):null;
   f.oninput=()=>dirty=true;
   shot.querySelector('input').onchange=async e=>{const file=e.target.files[0];if(!file)return;err();
-    try{data=await shrink(file);dirty=true;shot.querySelectorAll('span,img,em').forEach(x=>x.remove());shot.insertAdjacentHTML('afterbegin',`<img alt="打卡照片預覽" src="${data}"><em>換一張</em>`)}catch(x){err(x.message)}};
+    try{data=await shrink(file);dirty=true;shot.querySelectorAll('span,img,em').forEach(x=>x.remove());shot.insertAdjacentHTML('afterbegin',`<img alt="打卡照片預覽" src="${data}"><em>換一張</em>`);pos=tuner(f,'',()=>dirty=true)}catch(x){err(x.message)}};
   f.onsubmit=async e=>{e.preventDefault();if(busy)return;
     const q=s=>f.querySelector(s),title=q('#f-t').value.trim(),date=q('#f-date').value,value=g.body?q('#f-v').value.trim().replace(',','.'):g.money?q('#f-v').value.replace(/[,，\s]/g,''):'';
     if(!title&&!g.body&&!g.opt)return err((g.skills?'請選擇':'請填')+g.label),q('#f-t').focus();
@@ -201,7 +228,7 @@ function form(goal,rec){
     const b=q('.btn');busy=true;b.disabled=true;b.textContent='儲存中…';err();
     const before=C;
     try{
-      const s=await api({action:'save',record:{id:r.id,goal,date,title,value,note:q('#f-n').value.trim(),done:g.body?q('#f-d').checked:true,private:q('#f-p').checked,photoData:data?data.split(',')[1]:undefined}});
+      const s=await api({action:'save',record:{id:r.id,goal,date,title,value,note:q('#f-n').value.trim(),done:g.body?q('#f-d').checked:true,private:q('#f-p').checked,photoData:data?data.split(',')[1]:undefined,pos:pos?pos():''}});
       if(data)pcache[r.id]=data;busy=false;dirty=false;sheet.close();apply(s);celebrate(before,goal);
     }catch(x){busy=false;b.disabled=false;b.textContent='再試一次';err(x.message+(x.message.includes('連線')?'。你填的內容都還在。':''))}
   };

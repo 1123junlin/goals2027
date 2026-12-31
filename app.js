@@ -91,6 +91,7 @@ function renderEvent(){
 }
 /* ---------- 幸運/感謝：只有本人看得到，不計分 ---------- */
 let sEdit=null;
+const dayOpen={}; // 手動展開或收合過的日期；其餘只展開今天
 const sf=$('#s-form'),sKind=()=>sf.elements.kind.value;
 function sLabel(){const k=KIND[sKind()];$('#s-l').textContent=k.ask;$('#s-t').placeholder=k.ph}
 function sReset(){const k=sKind();sEdit=null;sf.reset();sf.elements.kind.value=k;$('#s-d').value=defDate();$('#s-x').hidden=true;sf.querySelector('.btn').textContent='記下來';sf.querySelector('.err').hidden=true;sLabel()}
@@ -100,10 +101,12 @@ function renderSmall(){
   $('#s-d').min=START;$('#s-d').max=maxDate();if(!$('#s-d').value)$('#s-d').value=defDate();
   const rs=sorted(S.records.filter(r=>KIND[r.goal])),t=defDate(),n=k=>rs.filter(r=>r.date===t&&r.goal===k).length;let d='',h='';
   $('#s-sum').textContent=`今天記了 ${n('lucky')} 件☘️幸運、${n('thanks')} 件❤️感謝`;
-  rs.forEach(r=>{if(r.date!==d){if(d)h+='</ul>';d=r.date;h+=`<p class="month">${d<'2027'?'2026 年 ':''}${fmt(d)}（${'日一二三四五六'[new Date(d+'T00:00:00Z').getUTCDay()]}）</p><ul class="small">`}
+  rs.forEach(r=>{if(r.date!==d){if(d)h+='</ul></details>';d=r.date;const c=k=>rs.filter(x=>x.date===d&&x.goal===k).length,a=c('lucky'),b=c('thanks');
+    h+=`<details class="day-box" data-day="${esc(d)}" ${dayOpen[d]??(d===t)?'open':''}><summary><span>${d<'2027'?'2026 年 ':''}${fmt(d)}（${'日一二三四五六'[new Date(d+'T00:00:00Z').getUTCDay()]}）</span><span class="cnt">${a?`☘️${a}`:''} ${b?`❤️${b}`:''}</span></summary><ul class="small">`}
     h+=`<li class="${r.goal}"><span class="tag">${KIND[r.goal].name}</span><p class="note">${esc(r.title)}</p><button type="button" class="link" data-sedit="${esc(r.id)}">修改</button><button type="button" class="link" data-sdel="${esc(r.id)}">刪除</button></li>`});
-  $('#small').innerHTML=h?h+'</ul>':'<p class="empty">還沒有紀錄。<br>一杯剛好的咖啡、一句謝謝，都可以記。</p>';
+  $('#small').innerHTML=h?h+'</ul></details>':'<p class="empty">還沒有紀錄。<br>一杯剛好的咖啡、一句謝謝，都可以記。</p>';
 }
+$('#small').addEventListener('click',e=>{const s=e.target.closest('summary');if(s)dayOpen[s.parentNode.dataset.day]=!s.parentNode.open});
 sf.addEventListener('change',e=>{if(e.target.name==='kind')sLabel()});
 $('#s-x').onclick=sReset;
 sf.onsubmit=async e=>{e.preventDefault();if(busy)return;
@@ -112,7 +115,7 @@ sf.onsubmit=async e=>{e.preventDefault();if(busy)return;
   if(!date||date<START||date>maxDate())return bad('日期請選 2026/12/29 到今天之間');
   if(!sf.dataset.id)sf.dataset.id=uid();
   busy=true;b.disabled=true;b.textContent='儲存中…';er.hidden=true;const ed=sEdit;
-  try{const s=await api({action:'save',record:{id:ed||sf.dataset.id,goal:sKind(),date,title:t,done:true,private:true}});busy=false;delete sf.dataset.id;sReset();apply(s);toast(ed?'已修改':'記下來了')}
+  try{const s=await api({action:'save',record:{id:ed||sf.dataset.id,goal:sKind(),date,title:t,done:true,private:true}});busy=false;delete sf.dataset.id;dayOpen[date]=true;sReset();apply(s);toast(ed?'已修改':'記下來了')}
   catch(x){busy=false;b.textContent='再試一次';bad(x.message+(x.message.includes('連線')?'。你寫的內容還在。':''))}
   b.disabled=false;
 };

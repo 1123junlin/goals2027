@@ -129,7 +129,7 @@ function write_(name, cols, o, row) {
 function save_(d) {
   if (!/^[\w-]{8,40}$/.test(d.id || '')) throw new Error('紀錄編號錯誤');
   if (GOALS.indexOf(d.goal) < 0) throw new Error('找不到這個目標');
-  if (!/^\d{4}-\d\d-\d\d$/.test(d.date || '') || d.date < '2026-12-29' || d.date > '2027-12-31') throw new Error('日期需在 2026/12/29 到 2027/12/31 之間');
+  if (!/^\d{4}-\d\d-\d\d$/.test(d.date || '') || d.date < '2026-12-15' || d.date > '2027-12-31') throw new Error('日期需在 2026/12/15 到 2027/12/31 之間');
   if (d.goal === 'volley' && SKILLS.indexOf(d.title) < 0) throw new Error('請選擇達標的能力');
   if (d.goal === 'aimoney' && !/^[1-9]\d{0,8}$/.test(d.value || '')) throw new Error('金額請填數字');
   var old = find_('打卡紀錄', COLS, d.id);

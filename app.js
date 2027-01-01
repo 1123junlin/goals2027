@@ -5,7 +5,7 @@ try{const c=JSON.parse(store.get('cache'));if(c&&(!c.owner||token)){S=c;ready=tr
 const byId=id=>id==='event'?EVENT:GOALS.find(g=>g.id===id), G=GOALS.map((g,i)=>[g,i]);
 const uid=()=>Date.now().toString(36)+Array.from(crypto.getRandomValues(new Uint8Array(8)),b=>b.toString(36).padStart(2,'0')).join('');
 const today=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
-const START='2026-12-29',END='2027-12-31';
+const START='2026-12-15',END='2027-12-31';
 const defDate=()=>{const t=today();return t<START?START:t>END?END:t};
 const maxDate=defDate;
 const monthName=d=>(d<'2027'?'2026 年 ':'')+(+d.slice(5,7))+' 月';
@@ -122,7 +122,7 @@ $('#s-x').onclick=sReset;
 sf.onsubmit=async e=>{e.preventDefault();if(busy)return;
   const er=sf.querySelector('.err'),bad=x=>{er.hidden=false;er.textContent=x},t=$('#s-t').value.trim(),date=$('#s-d').value,b=sf.querySelector('.btn');
   if(!t){bad('請先寫下內容');return $('#s-t').focus()}
-  if(!date||date<START||date>maxDate())return bad('日期請選 2026/12/29 到今天之間');
+  if(!date||date<START||date>maxDate())return bad('日期請選 2026/12/15 到今天之間');
   if(!sf.dataset.id)sf.dataset.id=uid();
   busy=true;b.disabled=true;b.textContent='儲存中…';er.hidden=true;const ed=sEdit,pic=sData,rid=ed||sf.dataset.id;
   try{const s=await api({action:'save',record:{id:rid,goal:sKind(),date,title:t,done:true,private:true,photoData:pic?pic.split(',')[1]:undefined,pos:sPos?sPos():''}});if(pic)pcache[rid]=pic;busy=false;delete sf.dataset.id;dayOpen[date]=true;sReset();apply(s);toast(ed?'已修改':'記下來了')}
@@ -234,7 +234,7 @@ function form(goal,rec){
     const q=s=>f.querySelector(s),title=q('#f-t').value.trim(),date=q('#f-date').value,value=g.body?q('#f-v').value.trim().replace(',','.'):g.money?q('#f-v').value.replace(/[,，\s]/g,''):'';
     if(!title&&!g.body&&!g.opt)return err((g.skills?'請選擇':'請填')+g.label),q('#f-t').focus();
     if(g.photo&&!data&&!r.photo)return err('請先拍一張餐點照片');
-    if(!date||date<START||date>maxDate())return err('日期請選 2026/12/29 到今天之間');
+    if(!date||date<START||date>maxDate())return err('日期請選 2026/12/15 到今天之間');
     if(g.money&&!(/^\d+$/.test(value)&&+value>0))return err('金額請填數字，例如 500'),q('#f-v').focus();
     if(g.body&&value&&!(+value>20&&+value<300))return err('體重請填數字，例如 66.5');
     if(g.body&&!value&&!q('#f-d').checked&&!data&&!r.photo)return err('請填體重或放一張照片');

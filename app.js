@@ -93,8 +93,16 @@ function renderEvent(){
 let sEdit=null;
 const dayOpen={}; // 手動展開或收合過的日期；其餘只展開今天
 const sf=$('#s-form'),sKind=()=>sf.elements.kind.value;
+let sData=null,sPos=null;
+/* 表單裡的照片：src 是新照片，rec 是修改中的紀錄，都沒有就清空 */
+function sPhoto(src,rec){
+  const shot=sf.querySelector('.shot');shot.querySelectorAll('span,img,em').forEach(x=>x.remove());sData=src||null;sPos=null;$('#s-f').value='';
+  if(!src&&!(rec&&rec.photo)){shot.classList.remove('has');sf.querySelector('.tune').hidden=true;shot.insertAdjacentHTML('afterbegin','<span>加照片<small>（可不放）</small></span>');return}
+  shot.insertAdjacentHTML('afterbegin',src?`<img alt="照片預覽" src="${src}"><em>換一張</em>`:`<img alt="目前的照片" data-r="${esc(rec.id)}" data-w="800"><em>換一張</em>`);
+  if(!src)photos(shot);sPos=tuner(sf,src?'':rec.pos,()=>{});
+}
 function sLabel(){const k=KIND[sKind()];$('#s-l').textContent=k.ask;$('#s-t').placeholder=k.ph}
-function sReset(){const k=sKind();sEdit=null;sf.reset();sf.elements.kind.value=k;$('#s-d').value=defDate();$('#s-x').hidden=true;sf.querySelector('.btn').textContent='記下來';sf.querySelector('.err').hidden=true;sLabel()}
+function sReset(){const k=sKind();sEdit=null;sf.reset();sPhoto();sf.elements.kind.value=k;$('#s-d').value=defDate();$('#s-x').hidden=true;sf.querySelector('.btn').textContent='記下來';sf.querySelector('.err').hidden=true;sLabel()}
 function renderSmall(){
   document.querySelector('.tabs [data-v=small]').hidden=!S.owner;
   if(!S.owner){$('#small').innerHTML='';$('#s-sum').textContent='';if(view==='small')show('board');return}
@@ -103,10 +111,12 @@ function renderSmall(){
   $('#s-sum').textContent=`今天記了 ${n('lucky')} 件☘️幸運、${n('thanks')} 件❤️感謝`;
   rs.forEach(r=>{if(r.date!==d){if(d)h+='</ul></details>';d=r.date;const c=k=>rs.filter(x=>x.date===d&&x.goal===k).length,a=c('lucky'),b=c('thanks');
     h+=`<details class="day-box" data-day="${esc(d)}" ${dayOpen[d]??(d===t)?'open':''}><summary><span>${d<'2027'?'2026 年 ':''}${fmt(d)}（${'日一二三四五六'[new Date(d+'T00:00:00Z').getUTCDay()]}）</span><span class="cnt">${a?`☘️${a}`:''} ${b?`❤️${b}`:''}</span></summary><ul class="small">`}
-    h+=`<li class="${r.goal}"><span class="tag">${KIND[r.goal].name}</span><p class="note">${esc(r.title)}</p><button type="button" class="link" data-sedit="${esc(r.id)}">修改</button><button type="button" class="link" data-sdel="${esc(r.id)}">刪除</button></li>`});
+    h+=`<li class="${r.goal}"><span class="tag">${KIND[r.goal].name}</span><p class="note">${esc(r.title)}</p>${r.photo?`<button type="button" class="pic" data-photo="${esc(r.id)}" aria-label="放大照片"><img alt="${esc(r.title)}" data-r="${esc(r.id)}" data-w="1000"></button>`:''}<button type="button" class="link" data-sedit="${esc(r.id)}">修改</button><button type="button" class="link" data-sdel="${esc(r.id)}">刪除</button></li>`});
   $('#small').innerHTML=h?h+'</ul></details>':'<p class="empty">還沒有紀錄。<br>一杯剛好的咖啡、一句謝謝，都可以記。</p>';
+  document.querySelectorAll('#small .day-box[open]').forEach(photos); // 收合的日期等展開才讀照片
 }
-$('#small').addEventListener('click',e=>{const s=e.target.closest('summary');if(s)dayOpen[s.parentNode.dataset.day]=!s.parentNode.open});
+$('#small').addEventListener('click',e=>{const s=e.target.closest('summary');if(s){const box=s.parentNode;dayOpen[box.dataset.day]=!box.open;if(!box.open)photos(box)}});
+$('#s-f').onchange=async e=>{const file=e.target.files[0];if(!file||busy)return;const er=sf.querySelector('.err');er.hidden=true;try{sPhoto(await shrink(file))}catch(x){er.hidden=false;er.textContent=x.message}};
 sf.addEventListener('change',e=>{if(e.target.name==='kind')sLabel()});
 $('#s-x').onclick=sReset;
 sf.onsubmit=async e=>{e.preventDefault();if(busy)return;
@@ -114,8 +124,8 @@ sf.onsubmit=async e=>{e.preventDefault();if(busy)return;
   if(!t){bad('請先寫下內容');return $('#s-t').focus()}
   if(!date||date<START||date>maxDate())return bad('日期請選 2026/12/29 到今天之間');
   if(!sf.dataset.id)sf.dataset.id=uid();
-  busy=true;b.disabled=true;b.textContent='儲存中…';er.hidden=true;const ed=sEdit;
-  try{const s=await api({action:'save',record:{id:ed||sf.dataset.id,goal:sKind(),date,title:t,done:true,private:true}});busy=false;delete sf.dataset.id;dayOpen[date]=true;sReset();apply(s);toast(ed?'已修改':'記下來了')}
+  busy=true;b.disabled=true;b.textContent='儲存中…';er.hidden=true;const ed=sEdit,pic=sData,rid=ed||sf.dataset.id;
+  try{const s=await api({action:'save',record:{id:rid,goal:sKind(),date,title:t,done:true,private:true,photoData:pic?pic.split(',')[1]:undefined,pos:sPos?sPos():''}});if(pic)pcache[rid]=pic;busy=false;delete sf.dataset.id;dayOpen[date]=true;sReset();apply(s);toast(ed?'已修改':'記下來了')}
   catch(x){busy=false;b.textContent='再試一次';bad(x.message+(x.message.includes('連線')?'。你寫的內容還在。':''))}
   b.disabled=false;
 };
@@ -278,7 +288,7 @@ document.addEventListener('click',async e=>{
   if(d.new)return form(d.new);
   if(d.edit){const r=S.records.find(x=>x.id===d.edit);return form(r.goal,r)}
   if(d.del){const r=S.records.find(x=>x.id===d.del);if(await ask('刪除這筆紀錄和照片？積分會一起扣回。','刪除',true)&&await act({action:'delete',id:r.id},'已刪除')&&sheet.open)detail(r.goal);return}
-  if(d.sedit){const r=S.records.find(x=>x.id===d.sedit);sEdit=r.id;sf.elements.kind.value=r.goal;sLabel();$('#s-t').value=r.title;$('#s-d').value=r.date;$('#s-x').hidden=false;sf.querySelector('.btn').textContent='儲存修改';scrollTo(0,0);$('#s-t').focus();return}
+  if(d.sedit){const r=S.records.find(x=>x.id===d.sedit);sEdit=r.id;sf.elements.kind.value=r.goal;sLabel();$('#s-t').value=r.title;$('#s-d').value=r.date;sPhoto(null,r);$('#s-x').hidden=false;sf.querySelector('.btn').textContent='儲存修改';scrollTo(0,0);$('#s-t').focus();return}
   if(d.sdel){if(await ask('刪除這則紀錄？','刪除',true)&&await act({action:'delete',id:d.sdel},'已刪除')&&sEdit===d.sdel)sReset();return}
   if(d.photo){const r=S.records.find(x=>x.id===d.photo);askD.className='ask view';askD.innerHTML=`<img alt="${esc(r.title||'打卡照片')}" data-r="${esc(r.id)}" data-w="1600"><button type="button" class="btn alt">關閉</button>`;askD.onclose=null;askD.onclick=()=>askD.close();photos(askD);return askD.showModal()}
   if(d.treat){const n=TREATS[d.treat].name;if(await ask(`用 1 次小獎兌換「${n}」？`,'兌換'))await act({action:'redeem',reward:{id:uid(),type:'small',name:n,date:today()}},`好好享受${n}`);return}

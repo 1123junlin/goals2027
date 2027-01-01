@@ -120,9 +120,9 @@ textarea{min-height:88px;resize:vertical}
 .line .day{color:#17687C;font-weight:600}
 .line .note{white-space:pre-wrap;margin:8px 0}
 .line li>:last-child{margin-bottom:8px}
-.line .pic{display:block;width:100%;aspect-ratio:1;overflow:hidden;border:0;border-radius:12px;padding:0;background:#EDF4F6;margin:10px 0}
-.line .pic{position:relative}
-.line .pic img{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:cover}
+.line .pic,.small .pic{display:block;width:100%;aspect-ratio:1;overflow:hidden;border:0;border-radius:12px;padding:0;background:#EDF4F6;margin:10px 0}
+.line .pic,.small .pic{position:relative}
+.line .pic img,.small .pic img{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:cover}
 .tabs button{flex:1 1 auto;padding:0 3px;white-space:nowrap}
 #v-small .panel{margin-top:0}
 .seg{display:grid;grid-template-columns:1fr 1fr;gap:6px;background:#EAF4F6;border-radius:15px;padding:5px}
@@ -154,3 +154,5 @@ form .zoom input[type=range]{-webkit-appearance:auto!important;appearance:auto!i
 .day-box .cnt{margin-left:auto;white-space:nowrap;font:600 17px var(--body)}
 .day-box .small{padding:10px 0 4px 12px}
 #small{margin-top:14px}
+#s-form .shot:not(.has){min-height:66px}
+.small .pic{margin:10px 0 4px}

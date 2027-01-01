@@ -99,7 +99,7 @@ function sPhoto(src,rec){
   const shot=sf.querySelector('.shot');shot.querySelectorAll('span,img,em').forEach(x=>x.remove());sData=src||null;sPos=null;$('#s-f').value='';
   if(!src&&!(rec&&rec.photo)){shot.classList.remove('has');sf.querySelector('.tune').hidden=true;shot.insertAdjacentHTML('afterbegin','<span>加照片<small>（可不放）</small></span>');return}
   shot.insertAdjacentHTML('afterbegin',src?`<img alt="照片預覽" src="${src}"><em>換一張</em>`:`<img alt="目前的照片" data-r="${esc(rec.id)}" data-w="800"><em>換一張</em>`);
-  if(!src)photos(shot);sPos=tuner(sf,src?'':rec.pos,()=>{});
+  if(!src)photos(shot);sPos=tuner(sf,src?FIT:rec.pos,()=>{});
 }
 function sLabel(){const k=KIND[sKind()];$('#s-l').textContent=k.ask;$('#s-t').placeholder=k.ph}
 function sReset(){const k=sKind();sEdit=null;sf.reset();sPhoto();sf.elements.kind.value=k;$('#s-d').value=defDate();$('#s-x').hidden=true;sf.querySelector('.btn').textContent='記下來';sf.querySelector('.err').hidden=true;sLabel()}
@@ -155,15 +155,18 @@ function photos(root){root.querySelectorAll('img[data-r]').forEach(im=>{
   else{im.onerror=viaApi;im.src=`https://lh3.googleusercontent.com/d/${encodeURIComponent(r.photo)}=w${im.dataset.w||400}`}
 })}
 /* 照片位置：x、y 是 0–100 的焦點，z 是放大倍數；原圖不裁切 */
-const parsePos=s=>{const a=String(s||'').split(',').map(Number);return a.length===3&&a.every(isFinite)?{x:Math.min(100,a[0]),y:Math.min(100,a[1]),z:Math.min(3,Math.max(1,a[2]))}:{x:50,y:50,z:1}};
-function place(im,p){im.style.objectPosition=im.style.transformOrigin=`${p.x}% ${p.y}%`;im.style.transform=p.z>1?`scale(${p.z})`:''}
+const FIT='999,999,1'; // 特殊值：整張完整顯示，空白處補白底；新照片預設用這個
+const parsePos=s=>{if(s===FIT)return{x:50,y:50,z:1,fit:true};const a=String(s||'').split(',').map(Number);return a.length===3&&a.every(isFinite)?{x:Math.min(100,a[0]),y:Math.min(100,a[1]),z:Math.min(3,Math.max(1,a[2]))}:{x:50,y:50,z:1}};
+function place(im,p){im.style.objectFit=p.fit?'contain':'';im.style.background=p.fit?'#fff':'';if(p.fit){im.style.objectPosition=im.style.transformOrigin='50% 50%';im.style.transform='';return}im.style.objectPosition=im.style.transformOrigin=`${p.x}% ${p.y}%`;im.style.transform=p.z>1?`scale(${p.z})`:''}
 function tuner(f,init,onmove){
   const shot=f.querySelector('.shot'),im=shot.querySelector('img'),zr=f.querySelector('#f-z'),p=parsePos(init),pts=new Map(),lim=(v,a,b)=>Math.min(b,Math.max(a,v));
   let gap=0;
   shot.classList.add('has');f.querySelector('.tune').hidden=false;im.draggable=false;im.tabIndex=0;zr.value=p.z;place(im,p);
+  const fb=f.querySelector('.fit'),hint=f.querySelector('.tune .sub'),showFit=()=>{fb.setAttribute('aria-pressed',!!p.fit);zr.disabled=!!p.fit;shot.classList.toggle('whole',!!p.fit);hint.textContent=p.fit?'整張顯示並補白底，再按一次可裁切':'按住照片拖曳，調整上下左右'};
+  showFit();fb.onclick=()=>{p.fit=!p.fit;place(im,p);showFit();onmove()};
   const slack=()=>{const F=shot.clientWidth,s=F/Math.min(im.naturalWidth,im.naturalHeight)*p.z;return [im.naturalWidth*s-F,im.naturalHeight*s-F]};
-  const zoom=z=>{p.z=lim(z,1,3);zr.value=p.z;place(im,p);onmove()};
-  const move=(dx,dy)=>{if(!im.naturalWidth)return;
+  const zoom=z=>{if(p.fit)return;p.z=lim(z,1,3);zr.value=p.z;place(im,p);onmove()};
+  const move=(dx,dy)=>{if(!im.naturalWidth||p.fit)return;
     let [a,b]=slack();
     /* 這個方向沒有多餘畫面時，稍微放大才移得動 */
     if((Math.abs(dx)>Math.abs(dy)?a:b)<2&&p.z<1.25){zoom(1.25);[a,b]=slack()}
@@ -177,7 +180,7 @@ function tuner(f,init,onmove){
   im.onpointerup=im.onpointercancel=e=>{pts.delete(e.pointerId);gap=0};
   im.onkeydown=e=>{const k={ArrowLeft:[-12,0],ArrowRight:[12,0],ArrowUp:[0,-12],ArrowDown:[0,12]}[e.key];if(k){e.preventDefault();move(...k)}};
   zr.oninput=()=>zoom(+zr.value);
-  return()=>`${+p.x.toFixed(1)},${+p.y.toFixed(1)},${+p.z.toFixed(2)}`;
+  return()=>p.fit?FIT:`${+p.x.toFixed(1)},${+p.y.toFixed(1)},${+p.z.toFixed(2)}`;
 }
 function shrink(file){return new Promise((ok,no)=>{
   const u=URL.createObjectURL(file),im=new Image();
@@ -215,7 +218,7 @@ function form(goal,rec){
   const g=byId(goal),r=rec||{id:uid(),date:defDate(),private:!!(g.body||g.priv)};let data=null;dirty=false;
   openSheet(head(g,rec?(goal==='event'?'修改大記事':'修改紀錄'):goal==='event'?'新增大記事':g.body?'記錄體態':g.money?'記錄收入':'打卡',goalText(g))+`<form novalidate>
    <div class="shot"><span>${r.photo?'':`拍照或選照片${g.photo?'':'<br><small>可不放</small>'}`}</span>${r.photo?`<img alt="目前的照片" data-r="${esc(r.id)}" data-w="800"><em>換一張</em>`:''}<input type="file" accept="image/*" aria-label="拍照或選照片"></div>
-   <div class="tune" hidden><p class="sub">按住照片拖曳，調整上下左右</p><label class="zoom">縮放<input type="range" id="f-z" min="1" max="3" step="0.01"></label></div>
+   <div class="tune" hidden><p class="sub">按住照片拖曳，調整上下左右</p><div class="tr"><label class="zoom">縮放<input type="range" id="f-z" min="1" max="3" step="0.01"></label><button type="button" class="fit" aria-pressed="false">完整顯示</button></div></div>
    <label for="f-t">${g.label}${g.body||g.opt?'（可不填）':''}</label>${g.skills?`<select id="f-t"><option value="">請選擇</option>${g.skills.map(x=>`<option ${r.skill===x.k?'selected':''}>${x.k}</option>`).join('')}</select>`:`<input id="f-t" maxlength="100" placeholder="${esc(g.ph)}" value="${esc(r.title)}" autocomplete="off">`}
    ${g.money?`<label for="f-v">金額（元）</label><input id="f-v" inputmode="numeric" maxlength="9" placeholder="例：500" value="${esc(r.value)}">`:''}
    ${g.body?`<label for="f-v">今天體重（公斤）</label><input id="f-v" inputmode="decimal" maxlength="5" placeholder="例：66.5" value="${esc(r.value)}">
@@ -229,7 +232,7 @@ function form(goal,rec){
   let pos=r.photo?tuner(f,r.pos,()=>dirty=true):null;
   f.oninput=()=>dirty=true;
   shot.querySelector('input').onchange=async e=>{const file=e.target.files[0];if(!file)return;err();
-    try{data=await shrink(file);dirty=true;shot.querySelectorAll('span,img,em').forEach(x=>x.remove());shot.insertAdjacentHTML('afterbegin',`<img alt="打卡照片預覽" src="${data}"><em>換一張</em>`);pos=tuner(f,'',()=>dirty=true)}catch(x){err(x.message)}};
+    try{data=await shrink(file);dirty=true;shot.querySelectorAll('span,img,em').forEach(x=>x.remove());shot.insertAdjacentHTML('afterbegin',`<img alt="打卡照片預覽" src="${data}"><em>換一張</em>`);pos=tuner(f,FIT,()=>dirty=true)}catch(x){err(x.message)}};
   f.onsubmit=async e=>{e.preventDefault();if(busy)return;
     const q=s=>f.querySelector(s),title=q('#f-t').value.trim(),date=q('#f-date').value,value=g.body?q('#f-v').value.trim().replace(',','.'):g.money?q('#f-v').value.replace(/[,，\s]/g,''):'';
     if(!title&&!g.body&&!g.opt)return err((g.skills?'請選擇':'請填')+g.label),q('#f-t').focus();

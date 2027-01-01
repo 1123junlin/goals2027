@@ -156,3 +156,12 @@ form .zoom input[type=range]{-webkit-appearance:auto!important;appearance:auto!i
 #small{margin-top:14px}
 #s-form .shot:not(.has){min-height:66px}
 .small .pic{margin:10px 0 4px}
+.tr{display:flex;align-items:center;gap:12px}
+.tr .zoom{flex:1;min-width:0}
+.fit{flex:none;min-height:44px;padding:6px 14px;border-radius:99px;border:1.5px solid #9CC4CF;background:#fff;color:#155C6D;font-size:16px;white-space:nowrap}
+.fit[aria-pressed=true]{background:var(--sea);border-color:var(--sea);color:#fff}
+form .zoom input:disabled{opacity:.4}
+.shot.whole img{cursor:default;touch-action:auto}
+.shot.whole img:active{cursor:default}
+.shot.whole{box-shadow:inset 0 0 0 1.5px var(--line)}
+.shot.whole:after{content:"";position:absolute;inset:0;border:1.5px solid var(--line);border-radius:16px;pointer-events:none}

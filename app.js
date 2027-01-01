@@ -23,7 +23,7 @@ async function load(){
   try{const s=await api(token?{action:'state'}:null);if(token&&!s.owner){token=null;store.set('token',null)}apply(s)}
   catch(e){notice(ready?'目前連不上雲端，先顯示上次的資料。':'讀取失敗：'+e.message)}
 }
-function logout(){token=null;store.set('token',null);store.set('cache',null);S={...S,owner:false,bodyGoal:undefined,records:S.records.filter(r=>!KIND[r.goal]).map(r=>r.private?{id:r.id,goal:r.goal,date:r.date,done:r.done,skill:r.skill,private:true}:{...r,note:undefined,value:undefined})};render()}
+function logout(){token=null;store.set('token',null);store.set('cache',null);Object.keys(pcache).forEach(k=>delete pcache[k]);try{caches.delete('bingo27-photos')}catch(e){}S={...S,owner:false,bodyGoal:undefined,rewards:[],records:S.records.filter(r=>!KIND[r.goal]).map(r=>({id:r.id,goal:r.goal,date:byId(r.goal).per?r.date:'',done:r.done,skill:r.skill}))};render()}
 function notice(t){const n=$('#notice');n.hidden=!t;n.textContent=t||''}
 let tt;function toast(t){const e=$('#toast');e.textContent=t;e.hidden=false;clearTimeout(tt);tt=setTimeout(()=>e.hidden=true,3000)}
 
@@ -59,7 +59,7 @@ function render(){
     if(!C.done[i]&&st)st.remove();
     el.setAttribute('aria-label',`${g.full}，${c}/${g.n}`);
   });
-  $('#hint').textContent=S.owner?'點任一格就能打卡':'點任一格看打卡紀錄';
+  $('#hint').textContent=S.owner?'點任一格就能打卡':'這裡公開的是進度，打卡內容只有本人看得到';
   renderLog();renderEvent();renderSmall();renderReward();
 }
 function photoTag(r,g){
@@ -68,9 +68,8 @@ function photoTag(r,g){
 }
 function recHTML(r,inSheet){
   const g=byId(r.goal);if(!g)return'';
-  const hid=r.private&&!S.owner;
-  return `<div class="rec">${photoTag(r,g)}<div class="tx"><b>${esc(hid?'不公開的紀錄':r.title||g.name)}</b>
-  <p class="sub">${fmt(r.date)}${inSheet?'':'，'+esc(g.name)}${r.value?(g.money?`，${(+r.value).toLocaleString()} 元`:`，${esc(r.value)} 公斤`):''}${g.body&&r.done?'，達標':''}${r.private&&S.owner?'，只有我看得到':''}</p>
+  return `<div class="rec">${photoTag(r,g)}<div class="tx"><b>${esc(r.title||g.name)}</b>
+  <p class="sub">${fmt(r.date)}${inSheet?'':'，'+esc(g.name)}${r.value?(g.money?`，${(+r.value).toLocaleString()} 元`:`，${esc(r.value)} 公斤`):''}${g.body&&r.done?'，達標':''}</p>
   ${r.note?`<p class="note">${esc(r.note)}</p>`:''}${S.owner?`<button type="button" class="link" data-edit="${esc(r.id)}">修改</button><button type="button" class="link" data-del="${esc(r.id)}">刪除</button>`:''}</div></div>`;
 }
 const sorted=a=>[...a].sort((x,y)=>y.date.localeCompare(x.date)||y.id.localeCompare(x.id));
@@ -81,9 +80,9 @@ function renderLog(){
   photos($('#log'));
 }
 function renderEvent(){
-  const rs=sorted(S.records.filter(r=>r.goal==='event'&&(S.owner||!r.private)));let m='',h='';
+  const rs=sorted(S.records.filter(r=>r.goal==='event'));let m='',h='';
   rs.forEach(r=>{const [,mm,dd]=r.date.split('-'),k=r.date.slice(0,7);if(k!==m){if(m)h+='</ol>';m=k;h+=`<p class="month">${monthName(r.date)}</p><ol class="line">`}
-    h+=`<li><p class="day">${+mm}/${+dd}${r.private?'，只有我看得到':''}</p><h3>${esc(r.title)}</h3>
+    h+=`<li><p class="day">${+mm}/${+dd}</p><h3>${esc(r.title)}</h3>
     ${r.photo?`<button type="button" class="pic" data-photo="${esc(r.id)}" aria-label="放大照片"><img alt="${esc(r.title)}" data-r="${esc(r.id)}" data-w="1000"></button>`:''}
     ${r.note?`<p class="note">${esc(r.note)}</p>`:''}${S.owner?`<button type="button" class="link" data-edit="${esc(r.id)}">修改</button><button type="button" class="link" data-del="${esc(r.id)}">刪除</button>`:''}</li>`});
   $('#event').innerHTML=`<h2>2027 重要大記事</h2>${S.owner?'<button type="button" class="btn" data-new="event" style="margin:0 0 6px">新增大記事</button>':''}${h?h+'</ol>':`<p class="empty">還沒有大記事。${S.owner?'<br>值得記住的事發生時，就來這裡寫一筆。':''}</p>`}`;
@@ -104,8 +103,9 @@ function sPhoto(src,rec){
 function sLabel(){const k=KIND[sKind()];$('#s-l').textContent=k.ask;$('#s-t').placeholder=k.ph}
 function sReset(){const k=sKind();sEdit=null;sf.reset();sPhoto();sf.elements.kind.value=k;$('#s-d').value=defDate();$('#s-x').hidden=true;sf.querySelector('.btn').textContent='記下來';sf.querySelector('.err').hidden=true;sLabel()}
 function renderSmall(){
-  document.querySelector('.tabs [data-v=small]').hidden=!S.owner;
-  if(!S.owner){$('#small').innerHTML='';$('#s-sum').textContent='';if(view==='small')show('board');return}
+  ['log','event','small'].forEach(k=>document.querySelector(`.tabs [data-v=${k}]`).hidden=!S.owner);
+  if(!S.owner&&!['board','reward'].includes(view))show('board');
+  if(!S.owner){$('#small').innerHTML='';$('#s-sum').textContent='';return}
   $('#s-d').min=START;$('#s-d').max=maxDate();if(!$('#s-d').value)$('#s-d').value=defDate();
   const rs=sorted(S.records.filter(r=>KIND[r.goal])),t=defDate(),n=k=>rs.filter(r=>r.date===t&&r.goal===k).length;let d='',h='';
   $('#s-sum').textContent=`今天記了 ${n('lucky')} 件☘️幸運、${n('thanks')} 件❤️感謝`;
@@ -137,22 +137,33 @@ function renderReward(){
   <div class="bar"><i style="width:${Math.min(100,C.pts/RULE.trip*100)}%"></i></div><p class="sub">${C.pts.toLocaleString()} / ${RULE.trip.toLocaleString()} 分</p>
   ${S.owner&&open&&!trip?'<button type="button" class="btn" data-trip>兌換出國</button>':''}</section>
   <section class="panel"><h3>小獎：三選一</h3><p class="sub">每累積 ${RULE.voucher} 分得到一次，積分不會扣掉。</p>
-  <p style="margin-top:12px">${S.owner?'現在可以兌換':'尚未兌換'} <span class="big">${v}</span> 次</p>
+  ${S.owner?`<p style="margin-top:12px">現在可以兌換 <span class="big">${v}</span> 次</p>`:''}
   <div class="treats">${TREATS.map((t,i)=>`<button type="button" data-treat="${i}" ${S.owner&&v?'':'disabled'}>${t.svg}${t.name}</button>`).join('')}</div></section>
-  <section class="panel"><h3>兌換紀錄</h3>${used.length?sorted(used).map(r=>`<div class="rec"><div class="tx"><b>${esc(r.name)}</b><p class="sub">${fmt(r.date)}</p></div>${S.owner?`<button type="button" class="link" data-unr="${esc(r.id)}">取消兌換</button>`:''}</div>`).join(''):'<p class="sub">還沒有兌換過。</p>'}</section>
+  ${S.owner?`<section class="panel"><h3>兌換紀錄</h3>${used.length?sorted(used).map(r=>`<div class="rec"><div class="tx"><b>${esc(r.name)}</b><p class="sub">${fmt(r.date)}</p></div>${S.owner?`<button type="button" class="link" data-unr="${esc(r.id)}">取消兌換</button>`:''}</div>`).join(''):'<p class="sub">還沒有兌換過。</p>'}</section>`:''}
   <section class="panel"><h3>怎麼得分</h3><table class="rules">
   <tr><td>累積型目標，每前進一次</td><td>+${RULE.each}</td></tr><tr><td>累積型目標全部達成</td><td>+${RULE.finish}</td></tr>
   <tr><td>單次型目標完成</td><td>+${RULE.single}</td></tr><tr><td>連成一條線（橫、直、斜）</td><td>+${RULE.line}</td></tr><tr><td>25 格全滿</td><td>+${RULE.full}</td></tr><tr><td>記一則大記事</td><td>+${RULE.event}</td></tr></table></section>`;
 }
 
 /* ---------- 照片 ---------- */
-const pcache={};
-async function photoData(id){return pcache[id]||(pcache[id]='data:image/jpeg;base64,'+(await api({action:'photo',id})).data)}
+/* 照片都不公開，要帶登入資訊向後端拿。看得到才讀、一次最多 3 張，讀過的存在這台裝置 */
+const pcache={},waiting=[];let running=0;
+function queue(job){return new Promise((ok,no)=>{waiting.push([job,ok,no]);pump()})}
+function pump(){while(running<3&&waiting.length){const [job,ok,no]=waiting.shift();running++;job().then(ok,no).finally(()=>{running--;pump()})}}
+const disk=()=>window.caches?caches.open('bingo27-photos').catch(()=>null):Promise.resolve(null);
+async function photoData(r){
+  if(pcache[r.id])return pcache[r.id];
+  const k='photo/'+r.photo,d=await disk(),hit=d&&await d.match(k).catch(()=>null);
+  if(hit)return pcache[r.id]=await hit.text();
+  const u='data:image/jpeg;base64,'+(await queue(()=>api({action:'photo',id:r.id}))).data;
+  if(d)d.put(k,new Response(u)).catch(()=>{});
+  return pcache[r.id]=u;
+}
+const fill=im=>{const r=S.records.find(x=>x.id===im.dataset.r);if(!r)return;photoData(r).then(u=>im.src=u).catch(()=>im.alt='照片讀取失敗')};
+const seen=window.IntersectionObserver?new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){seen.unobserve(e.target);fill(e.target)}}),{rootMargin:'300px'}):null;
 function photos(root){root.querySelectorAll('img[data-r]').forEach(im=>{
-  const r=S.records.find(x=>x.id===im.dataset.r);im.loading='lazy';if(!im.closest('.view'))place(im,parsePos(r.pos));im.referrerPolicy='no-referrer';
-  const viaApi=()=>{im.onerror=null;photoData(r.id).then(u=>im.src=u).catch(()=>im.alt='照片讀取失敗')};
-  if(pcache[r.id])im.src=pcache[r.id];else if(r.private)viaApi();
-  else{im.onerror=viaApi;im.src=`https://lh3.googleusercontent.com/d/${encodeURIComponent(r.photo)}=w${im.dataset.w||400}`}
+  const r=S.records.find(x=>x.id===im.dataset.r);if(!im.closest('.view'))place(im,parsePos(r.pos));
+  if(pcache[r.id])im.src=pcache[r.id];else if(seen)seen.observe(im);else fill(im);
 })}
 /* 照片位置：x、y 是 0–100 的焦點，z 是放大倍數；原圖不裁切 */
 const FIT='999,999,1'; // 特殊值：整張完整顯示，空白處補白底；新照片預設用這個
@@ -211,7 +222,7 @@ function detail(id){
   const pts=g.n===1?`完成得 ${RULE.single} 分`:`每${g.unit} ${RULE.each} 分，全部達成再加 ${RULE.finish} 分`;
   openSheet(head(g,goalText(g),C.done[i]?'已經完成':pts)+(g.n>12?`<div class="bar big-bar"><i style="width:${ratio(g)*100}%"></i></div><p class="sub">${c} / ${g.n} ${g.unit}</p>`:g.n>1?`<div class="dots">${Array.from({length:g.n},(_,k)=>`<i class="${k<c?'on':''}"></i>`).join('')}</div><p class="sub">${c} / ${g.n} ${g.unit}</p>`:'')+extra+
    (S.owner?`<button type="button" class="btn" data-new="${id}">${g.body||g.money?'記錄一次':C.done[i]?'再記一筆':'打卡'}</button>`:'')+
-   `<div style="margin-top:18px">${rs.map(r=>recHTML(r,true)).join('')||'<p class="empty">這一格還沒有紀錄。</p>'}</div>`,g.bg);
+   (S.owner?`<div style="margin-top:18px">${rs.map(r=>recHTML(r,true)).join('')||'<p class="empty">這一格還沒有紀錄。</p>'}</div>`:''),g.bg);
   photos(sheet);
 }
 function form(goal,rec){
@@ -224,8 +235,7 @@ function form(goal,rec){
    ${g.body?`<label for="f-v">今天體重（公斤）</label><input id="f-v" inputmode="decimal" maxlength="5" placeholder="例：66.5" value="${esc(r.value)}">
    <label class="chk"><input type="checkbox" id="f-d" ${r.done?'checked':''}>達標了：體重到了，也有人說身材好</label>`:''}
    <label for="f-date">日期（可補登之前的日子）</label><input id="f-date" type="date" min="${START}" max="${maxDate()}" value="${esc(r.date)}">
-   <label for="f-n">${goal==='event'?'說明（可不填）':'心得（只有我看得到）'}</label><textarea id="f-n" maxlength="1000" placeholder="一句話也可以">${esc(r.note)}</textarea>
-   <label class="chk"><input type="checkbox" id="f-p" ${r.private?'checked':''}>${goal==='event'?'這則不公開，只有我看得到':'這筆不公開，只算進度'}</label>
+   <label for="f-n">${goal==='event'?'說明（可不填）':'心得'}</label><textarea id="f-n" maxlength="1000" placeholder="一句話也可以">${esc(r.note)}</textarea>
    <p class="err" role="alert" hidden></p><button class="btn">${rec?'儲存修改':goal==='event'?'儲存大記事':'完成打卡'}</button></form>`,g.bg);
   photos(sheet);
   const f=sheet.querySelector('form'),shot=f.querySelector('.shot'),err=t=>{const e=f.querySelector('.err');e.hidden=!t;e.textContent=t||''};
@@ -244,7 +254,7 @@ function form(goal,rec){
     const b=q('.btn');busy=true;b.disabled=true;b.textContent='儲存中…';err();
     const before=C;
     try{
-      const s=await api({action:'save',record:{id:r.id,goal,date,title,value,note:q('#f-n').value.trim(),done:g.body?q('#f-d').checked:true,private:q('#f-p').checked,photoData:data?data.split(',')[1]:undefined,pos:pos?pos():''}});
+      const s=await api({action:'save',record:{id:r.id,goal,date,title,value,note:q('#f-n').value.trim(),done:g.body?q('#f-d').checked:true,private:!!r.private,photoData:data?data.split(',')[1]:undefined,pos:pos?pos():''}});
       if(data)pcache[r.id]=data;busy=false;dirty=false;sheet.close();apply(s);celebrate(before,goal);
     }catch(x){busy=false;b.disabled=false;b.textContent='再試一次';err(x.message+(x.message.includes('連線')?'。你填的內容都還在。':''))}
   };

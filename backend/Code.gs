@@ -6,6 +6,7 @@ var COLS = ['id','goal','date','title','note','value','done','photo','private','
 var RCOLS = ['id','type','name','date','created'];
 var GOALS = ['food','aimoney','books','hike','arts','camp','cook','marathon','video','abroad','friends','gym','body','places','reunion','walk','course','interview','cert','volley','write','tidy','match','sugar','invoice','event','lucky','thanks'];
 var SMALL = ['lucky','thanks'];   // 幸運/感謝：只有本人看得到
+var WEEKLY = ['gym','sugar'];
 var SKILLS = ['防守','舉球','發球','攻擊'];
 var MONEY_TARGET = 10000;
 
@@ -37,9 +38,9 @@ function doPost(e) {
       case 'state': return state_(auth_(d.token));
       case 'setpw': return setPw_(d);
       case 'login': return login_(d);
-      case 'photo': return photo_(d);
     }
     if (!auth_(d.token)) throw new Error('LOGIN');
+    if (d.action === 'photo') return photo_(d);
     var lock = LockService.getScriptLock(); lock.waitLock(20000);
     try {
       switch (d.action) {
@@ -104,21 +105,39 @@ function rows_(name, cols) {
     return o;
   }).filter(function (o) { return o.id; });
 }
+/** 訪客只拿得到計算進度要用的資料：沒有標題、照片、心得、金額；只有以週計算的目標才有日期 */
 function state_(owner) {
-  var recs0 = rows_('打卡紀錄', COLS), recs = recs0.filter(function (r) { return owner || SMALL.indexOf(r.goal) < 0; }).map(function (r) {
-    var priv = r.private === '1';
-    var o = { id: r.id, goal: r.goal, date: r.date, done: r.done === '1', private: priv };
-    if (r.goal === 'volley') o.skill = r.title;
-    if (owner || !priv) { o.title = r.goal === 'body' && !owner ? '' : r.title; o.photo = r.photo; o.pos = r.pos; }
-    if (owner || (r.goal === 'event' && !priv)) o.note = r.note;
-    if (owner) { o.value = r.value; }
-    return o;
-  });
-  var rewards = rows_('獎勵兌換', RCOLS).map(function (r) { return { id: r.id, type: r.type, name: r.name, date: r.date }; });
-  var s = { owner: owner, records: recs, rewards: rewards };
+  var recs0 = rows_('打卡紀錄', COLS), recs;
+  if (owner) {
+    recs = recs0.map(function (r) {
+      var o = { id: r.id, goal: r.goal, date: r.date, done: r.done === '1', private: r.private === '1',
+        title: r.title, photo: r.photo, pos: r.pos, note: r.note, value: r.value };
+      if (r.goal === 'volley') o.skill = r.title;
+      return o;
+    });
+  } else {
+    recs = recs0.filter(function (r) { return SMALL.indexOf(r.goal) < 0; }).map(function (r, i) {
+      var o = { id: String(i), goal: r.goal, date: WEEKLY.indexOf(r.goal) < 0 ? '' : r.date, done: r.done === '1' };
+      if (r.goal === 'volley') o.skill = r.title;
+      return o;
+    });
+  }
+  var s = { owner: owner, records: recs, rewards: owner ? rows_('獎勵兌換', RCOLS).map(function (r) { return { id: r.id, type: r.type, name: r.name, date: r.date }; }) : [] };
   s.moneyDone = recs0.filter(function (r) { return r.goal === 'aimoney'; }).reduce(function (a, r) { return a + (Number(r.value) || 0); }, 0) >= MONEY_TARGET;
   if (owner) s.bodyGoal = BODY_GOAL;
   return s;
+}
+/** 收回所有照片的公開連結（含已刪除的）。執行一次即可，重複執行也沒關係 */
+function lockPhotos() {
+  var n = 0, bad = 0, seen = {};
+  function lock(f) {
+    if (seen[f.getId()]) return; seen[f.getId()] = 1;
+    try { f.setSharing(DriveApp.Access.PRIVATE, DriveApp.Permission.NONE); n++; } catch (x) { bad++; }
+  }
+  var id = props_().getProperty('FOLDER'), q = "'" + id + "' in parents and trashed = ";
+  ['false', 'true'].forEach(function (t) { var it = DriveApp.searchFiles(q + t); while (it.hasNext()) lock(it.next()); });
+  rows_('打卡紀錄', COLS).forEach(function (r) { if (r.photo) lock(DriveApp.getFileById(r.photo)); });
+  console.log('已收回 ' + n + ' 張，失敗 ' + bad + ' 張');
 }
 function find_(name, cols, id) { return rows_(name, cols).filter(function (r) { return r.id === id; })[0]; }
 function write_(name, cols, o, row) {
@@ -140,17 +159,13 @@ function save_(d) {
     if (photo) trash_(photo);
     photo = f.getId();
   }
-  if (photo) share_(photo, !priv);
+  if (photo) DriveApp.getFileById(photo).setSharing(DriveApp.Access.PRIVATE, DriveApp.Permission.NONE);
   write_('打卡紀錄', COLS, {
     id: d.id, goal: d.goal, date: d.date, title: clean_(d.title, SMALL.indexOf(d.goal) < 0 ? 100 : 300), note: clean_(d.note, 1000),
     value: clean_(d.value, 10), done: d.done ? '1' : '', photo: photo, private: priv ? '1' : '',
     created: old ? old.created : new Date().toISOString(),
     pos: !photo ? '' : d.pos === undefined ? (old && old.pos) || '' : /^\d{1,3}(\.\d)?,\d{1,3}(\.\d)?,[1-3](\.\d{1,2})?$/.test(d.pos) ? d.pos : ''
   }, old && old._row);
-}
-function share_(id, open) {
-  DriveApp.getFileById(id).setSharing(open ? DriveApp.Access.ANYONE_WITH_LINK : DriveApp.Access.PRIVATE,
-    open ? DriveApp.Permission.VIEW : DriveApp.Permission.NONE);
 }
 function trash_(id) { try { DriveApp.getFileById(id).setTrashed(true); } catch (x) {} }
 function del_(id) {
@@ -167,6 +182,6 @@ function redeem_(d) {
 function unredeem_(id) { var r = find_('獎勵兌換', RCOLS, id); if (r) sheet_('獎勵兌換').deleteRow(r._row); }
 function photo_(d) {
   var r = find_('打卡紀錄', COLS, d.id);
-  if (!r || !r.photo || (r.private === '1' && !auth_(d.token))) throw new Error('找不到照片');
+  if (!r || !r.photo) throw new Error('找不到照片');
   return { data: Utilities.base64Encode(DriveApp.getFileById(r.photo).getBlob().getBytes()) };
 }
